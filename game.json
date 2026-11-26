@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
+  "title": "Air Hockey",
+  "description": "Slide your paddle, bounce the puck off the walls and score seven goals first against the computer or a friend. Free air hockey in your browser.",
+  "about": "Air Hockey brings the arcade table classic to your screen with smooth physics and neon style. Each player guards a goal at one end of the table and controls a round paddle in their own half. Hit the puck hard, bank it off the side walls and slide it past your opponent's paddle into the goal. The first player to score seven goals wins the match.\n\nAgainst the computer you can choose Easy, Normal or Hard: the stronger opponents move faster, read the puck better and defend their goal more tightly. In 2 Players mode two people share the same phone or tablet, each controlling the paddle in their half of the table with a finger at the same time.\n\nThe table turns to fit any screen, upright on phones and sideways on wide displays.",
+  "howToPlay": "Move your paddle with the mouse or your finger; it follows your pointer but cannot cross the center line. Hit the puck into the goal at the far end and protect your own goal. The faster your paddle moves when it hits the puck, the faster the puck flies. First to seven goals wins.",
+  "controls": [
+    {
+      "input": "Mouse / Touch",
+      "action": "Move your paddle"
+    },
+    {
+      "input": "Arrow keys / WASD",
+      "action": "Move your paddle with the keyboard"
+    },
+    {
+      "input": "Two fingers",
+      "action": "2 Players: each player controls the paddle in their half"
+    },
+    {
+      "input": "Esc / P",
+      "action": "Pause"
+    }
+  ],
+  "tips": [
+    "Stay between the puck and your goal when you are defending.",
+    "Bank shots off the side walls are hard for the computer to read.",
+    "Hit the puck while moving your paddle forward for a much faster shot.",
+    "Do not chase the puck too far up: a quick counterattack can catch you out of position."
+  ],
+  "faq": [
+    {
+      "question": "Is Air Hockey free to play?",
+      "answer": "Yes. Air Hockey is free and runs in your browser, with no download or sign-up."
+    },
+    {
+      "question": "Can I play Air Hockey on a phone or tablet?",
+      "answer": "Yes. Drag your finger to move the paddle. On a tablet two people can play at the same time, one on each half of the table."
+    },
+    {
+      "question": "Can two people play together?",
+      "answer": "Yes. Choose 2 Players in the menu on a touch screen: each player drags a finger in their own half of the table to control their paddle."
+    }
+  ],
+  "category": "Sports",
+  "tags": [
+    "air hockey",
+    "hockey",
+    "two player",
+    "arcade",
+    "sports"
+  ],
+  "author": "PewPlay",
+  "playMode": "Both",
+  "orientation": "any",
+  "cover": "cover.png",
+  "screenshots": [
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
+  ],
+  "added": "2026-11-26",
+  "draft": false
+}
