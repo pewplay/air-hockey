@@ -1,14 +1,16 @@
-/* Air Hockey by PewPlay — walnut arcade table */
+/* Air Hockey by PewPlay */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg: #1b1512;
-  --wood: #4a3328;
+  --bg: #0a0a0f;
+  --panel: #14141d;
+  --panel-2: #1c1c27;
+  --border: #252532;
   --cream: #f4ecdf;
   --teal: #14a39a;
   --tomato: #ef5b3a;
-  --ink: #fff7ec;
-  --muted: #c9b8a6;
+  --ink: #f2f2f7;
+  --muted: #a1a1b3;
   --accent: #7c5cfc;
 }
 
@@ -40,9 +42,9 @@ html, body {
 .icon-btn {
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  border: 2px solid rgba(255,247,236,.18);
-  background: rgba(74,51,40,.85);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(20,20,29,.9);
   color: var(--ink);
   display: grid;
   place-items: center;
@@ -53,7 +55,7 @@ html, body {
 .icon-btn:active { transform: scale(.92); }
 .icon-btn[aria-pressed="false"] { opacity: .5; }
 .icon-btn[aria-pressed="false"] .wave { display: none; }
-.icon-btn:focus-visible, .big-btn:focus-visible, .seg-btn:focus-visible { outline: 3px solid #ffd9a0; outline-offset: 2px; }
+.icon-btn:focus-visible, .big-btn:focus-visible, .seg-btn:focus-visible { outline: 3px solid rgba(124,92,252,.55); outline-offset: 3px; }
 
 .overlay {
   position: absolute;
@@ -63,7 +65,7 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(20,14,11,.7);
+  background: rgba(10,10,15,.72);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
   overflow-y: auto;
@@ -74,10 +76,10 @@ html, body {
   width: min(100%, 380px);
   margin: auto;
   padding: 22px 20px 18px;
-  border-radius: 26px;
-  background: #2a201b;
-  border: 3px solid var(--wood);
-  box-shadow: 0 0 0 1px rgba(255,255,255,.04) inset, 0 24px 60px rgba(0,0,0,.5);
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 60px rgba(0,0,0,.5);
   text-align: center;
 }
 .puck-logo {
@@ -95,8 +97,9 @@ h1 { font-size: clamp(28px, 7vw, 38px); font-weight: 900; letter-spacing: -.01em
 .menu.hidden, .actions.hidden { display: none; }
 
 .mode-card {
-  background: #3a2b23;
-  border-radius: 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -115,27 +118,26 @@ h1 { font-size: clamp(28px, 7vw, 38px); font-weight: 900; letter-spacing: -.01em
   flex: 1;
   min-height: 44px;
   border-radius: 12px;
-  background: #4c392f;
+  background: #232331;
+  border: 1px solid var(--border);
   font-weight: 700;
 }
-.seg-btn:hover { background: #5a4337; }
-.seg-btn[data-level="0"] { box-shadow: inset 0 -3px 0 #6fcf97; }
-.seg-btn[data-level="1"] { box-shadow: inset 0 -3px 0 #f2b84b; }
-.seg-btn[data-level="2"] { box-shadow: inset 0 -3px 0 var(--tomato); }
+.seg-btn:hover { border-color: rgba(124,92,252,.5); }
 .big-btn {
   min-height: 52px;
   padding: 8px 16px;
-  border-radius: 16px;
-  background: #3a2b23;
+  border-radius: 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
   font-weight: 800;
   font-size: 16px;
 }
 .big-btn small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 2px; }
-.big-btn:hover { background: #46352b; }
+.big-btn:hover { border-color: rgba(124,92,252,.5); }
 .big-btn:active, .seg-btn:active { transform: scale(.97); }
-.big-btn.online { background: var(--accent); }
+.big-btn.online { background: var(--accent); border-color: transparent; }
 .big-btn.online small { color: #e4dcff; }
 .big-btn.online:hover { background: #8a6dff; }
-.big-btn.primary { background: var(--teal); }
-.big-btn.primary:hover { background: #18b5ab; }
+.big-btn.primary { background: var(--accent); border-color: transparent; }
+.big-btn.primary:hover { background: #8a6dff; }
 .record { color: var(--muted); font-size: 13px; min-height: 16px; }

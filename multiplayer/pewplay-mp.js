@@ -34,7 +34,10 @@
 (function (global) {
 'use strict';
 
-const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
+// Versioni dell'SDK Firebase provate in ordine: se una non si carica (versione inesistente,
+// file non raggiungibile: il browser lo segnala come errore CORS) si passa alla successiva.
+const SDK_BASE = 'https://www.gstatic.com/firebasejs/';
+const SDK_VERSIONS = ['12.0.0', '11.0.0', '10.14.1'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // niente 0/O, 1/I
 const CODE_LENGTH = 6;
 const QUEUE_MAX_AGE = 2 * 60 * 1000; // ignora annunci in coda più vecchi di 2 minuti
@@ -44,13 +47,36 @@ let fb = null; // SDK caricato una volta sola, solo quando serve
 
 async function loadSdk() {
   if (fb) return fb;
-  const [app, auth, db] = await Promise.all([
-    import(SDK + 'firebase-app.js'),
-    import(SDK + 'firebase-auth.js'),
-    import(SDK + 'firebase-database.js'),
-  ]);
-  fb = { ...app, ...auth, ...db };
-  return fb;
+  let lastError = null;
+  for (const v of SDK_VERSIONS) {
+    const base = SDK_BASE + v + '/';
+    try {
+      const [app, auth, db] = await Promise.all([
+        import(base + 'firebase-app.js'),
+        import(base + 'firebase-auth.js'),
+        import(base + 'firebase-database.js'),
+      ]);
+      fb = { ...app, ...auth, ...db, sdkVersion: v };
+      return fb;
+    } catch (e) {
+      lastError = e;
+      console.warn('PewPlay MP: SDK Firebase ' + v + ' non caricato, provo il successivo', e);
+    }
+  }
+  throw Object.assign(new Error('PewPlay MP: SDK Firebase non raggiungibile'), { code: 'sdk', cause: lastError });
+}
+
+/** Spiega in console perché la connessione non riesce (dominio, chiave, regole). */
+function explain(e) {
+  const msg = String((e && (e.code || e.message)) || e);
+  const host = location.hostname || '(file locale)';
+  let hint = '';
+  if (/sdk/.test(msg)) hint = 'l\'SDK da gstatic.com non si carica (rete, blocco contenuti o versione).';
+  else if (/requests-from-referer|referer|API_KEY|api-key|unauthorized-domain|operation-not-allowed|admin-restricted/i.test(msg)) {
+    hint = 'la chiave API o l\'accesso anonimo non accettano il dominio "' + host + '": aggiungilo in Firebase (Authentication → Settings → Authorized domains) e nei referrer della chiave API.';
+  } else if (/PERMISSION_DENIED|permission_denied/i.test(msg)) hint = 'le regole del database rifiutano la scrittura (database.rules.json non pubblicate?).';
+  else if (/app-check|appCheck/i.test(msg)) hint = 'App Check è attivo ma questo dominio non è registrato.';
+  console.warn('PewPlay MP: connessione non riuscita su ' + host + (hint ? ' — ' + hint : ''), e);
 }
 
 function randomCode() {
@@ -86,11 +112,14 @@ async function connect(opts) {
     throw new Error('PewPlay MP: configura multiplayer/firebase-config.js');
   }
 
-  const f = await loadSdk();
-  const app = f.getApps().find(a => a.name === 'pewplay-mp') || f.initializeApp(config, 'pewplay-mp');
-  const auth = f.getAuth(app);
-  const db = f.getDatabase(app);
-  const user = auth.currentUser || (await f.signInAnonymously(auth)).user;
+  let f, app, auth, db, user;
+  try {
+    f = await loadSdk();
+    app = f.getApps().find(a => a.name === 'pewplay-mp') || f.initializeApp(config, 'pewplay-mp');
+    auth = f.getAuth(app);
+    db = f.getDatabase(app);
+    user = auth.currentUser || (await f.signInAnonymously(auth)).user;
+  } catch (e) { explain(e); throw e; }
   const uid = user.uid;
 
   const roomPath = code => `rooms/${game}/${code}`;
@@ -306,5 +335,5 @@ async function connect(opts) {
   return { uid, game, createRoom, joinRoom, quickMatch, normalizeCode };
 }
 
-global.PewPlayMP = { connect, normalizeCode, version: '1.0.0' };
+global.PewPlayMP = { connect, normalizeCode, version: '1.1.0' };
 })(typeof window !== 'undefined' ? window : globalThis);

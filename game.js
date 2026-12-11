@@ -12,10 +12,10 @@
   const NET_HZ = 15;
 
   const COL = {
-    bg: '#1b1512', frame: '#4a3328', rim: '#6b4a39', felt: '#f4ecdf', dot: 'rgba(120,90,60,.13)',
-    line: '#e2553f', circle: '#2aa198', goal: '#120d0b',
+    bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', dot: 'rgba(60,60,110,.10)',
+    line: '#7c5cfc', circle: '#9aa3c7', goal: '#0a0a0f',
     p1: '#14a39a', p1in: '#9fe6df', p2: '#ef5b3a', p2in: '#ffc3b3', puck: '#2b2422', puckRing: '#6a5a52',
-    text: '#fff7ec', muted: '#c9b8a6',
+    text: '#f2f2f7', muted: '#a1a1b3',
   };
 
   const store = {
@@ -183,7 +183,7 @@
   function disc(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 
   function mallet(p, outer, inner) {
-    disc(p.x + 4, p.y + 6, MR, 'rgba(60,35,20,.22)');
+    disc(p.x + 4, p.y + 6, MR, 'rgba(20,20,40,.18)');
     disc(p.x, p.y, MR, outer);
     disc(p.x, p.y, MR * 0.78, shade(outer));
     disc(p.x, p.y, MR * 0.46, inner);
@@ -200,7 +200,7 @@
     ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
     // warm floor glow
     const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.max(W, H) * 0.7);
-    g.addColorStop(0, 'rgba(255,170,100,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(124,92,252,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
     const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
@@ -241,7 +241,7 @@
       const pk = net && !net.host ? net.view.puck : puck;
       const serving = net && !net.host ? net.view.serve : serveT > 0;
       if (!serving || Math.sin(time * 18) > -0.3) {
-        disc(pk.x + 3, pk.y + 4, PR, 'rgba(60,35,20,.25)');
+        disc(pk.x + 3, pk.y + 4, PR, 'rgba(20,20,40,.2)');
         disc(pk.x, pk.y, PR, COL.puck);
         ctx.strokeStyle = COL.puckRing; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(pk.x, pk.y, PR * 0.62, 0, Math.PI * 2); ctx.stroke();
