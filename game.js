@@ -9,7 +9,8 @@
   const TW = 500, TH = 800, GOAL = 170, PR = 22, MR = 36, WIN = 7;
   const LEVELS = ['Easy', 'Normal', 'Hard'];
   const AI_SPEED = [520, 820, 1150];
-  const NET_HZ = 30;            // aggiornamenti al secondo (stato dell'host e mazza dell'ospite)
+  const NET_HZ = 30;            // aggiornamenti al secondo via Firebase (stato dell'host e mazza dell'ospite)
+  const NET_HZ_DIRECT = 60;     // con il collegamento diretto tra i due giocatori
 
   const COL = {
     bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', dot: 'rgba(60,60,110,.10)',
@@ -301,7 +302,7 @@
       // ritardo di rete: verde fino a 100 ms, giallo fino a 200, rosso oltre
       const ms = Math.round(net.rtt);
       ctx.fillStyle = ms <= 100 ? '#22a06b' : ms <= 200 ? '#d39b00' : '#e5484d';
-      ctx.fillText('Ping ' + ms + ' ms', W / 2, view.rot ? H - 18 : 30);
+      ctx.fillText('Ping ' + ms + ' ms' + (net.direct ? ' · direct' : ''), W / 2, view.rot ? H - 18 : 30);
     } else if (W >= 600 && !view.rot) ctx.fillText('FIRST TO ' + WIN, W / 2, 30);
   }
 
@@ -379,36 +380,44 @@
       prevVy: 0, prevScore: [0, 0], ended: false,
       pending: null, local: null, lastHit: 0,
       lastSeen: performance.now(), waiting: false, mineSeq: 0,
-      sentAt: {}, rtt: 0, peerSeq: 0, target: null,
+      sentAt: {}, rtt: 0, peerSeq: 0, target: null, direct: !!r.direct,
     };
     if (net.host) r.markPlaying();
-    r.on('players-data', all => {
-      if (!net || !net.host) return;
-      for (const uid in all) {
-        if (uid === r.uid || !all[uid]) continue;
-        const d = all[uid];
-        if (typeof d.x === 'number' && typeof d.y === 'number') { op.tx = d.x; op.ty = d.y; heard(); }
-        if (typeof d.n === 'number') net.peerSeq = d.n;
-        if (typeof d.e === 'number') rttSample(d.e);
+    // dati dell'ospite (mazza + numeri per il ping): arrivano dal collegamento diretto o da Firebase
+    const onMine = d => {
+      if (!net || !net.host || !d) return;
+      if (typeof d.n === 'number') { if (d.n <= net.peerSeq) return; net.peerSeq = d.n; }   // vecchio o fuori ordine
+      if (typeof d.x === 'number' && typeof d.y === 'number') { op.tx = d.x; op.ty = d.y; heard(); }
+      if (typeof d.e === 'number') rttSample(d.e);
+    };
+    // colpo dell'ospite (già nelle coordinate dell'host): l'host lo applica al disco
+    const onHit = d => {
+      if (!net || !net.host || !d || state === 'over' || serveT > 0) return;
+      if ([d.x, d.y, d.vx, d.vy].every(Number.isFinite) && Math.hypot(puck.x - d.x, puck.y - d.y) < 260) {
+        puck.x = clamp(d.x, PR, TW - PR); puck.y = clamp(d.y, PR, TH / 2 + PR);
+        puck.vx = d.vx; puck.vy = d.vy;
+        net.pending = null;
+        sfx.hit(Math.hypot(d.vx, d.vy));
       }
+    };
+    r.on('players-data', all => {
+      for (const uid in all) if (uid !== r.uid && all[uid]) onMine(all[uid]);
     });
     r.on('state', s => { if (net && !net.host && s) guestState(s); });
+    r.on('direct-message', m => {
+      if (!net || !m) return;
+      if (m.k === 's' && !net.host && m.s) guestState(m.s);
+      else if (m.k === 'm' && net.host) onMine(m.d);
+      else if (m.k === 'hit' && net.host) onHit(m.d);
+    });
+    r.on('direct', open => { if (net) net.direct = open; });
     r.on('event', e => {
       if (!net) return;
       if (e.type === 'again' && net.host) {
         net.again.add(e.from);
         if (net.again.size >= 2) { net.again.clear(); newMatch(); net.pending = null; net.overSent = false; state = 'playing'; hideOverlay(); }
       }
-      // colpo dell'ospite (già nelle coordinate dell'host): l'host lo applica al disco
-      if (e.type === 'hit' && net.host && !e.mine && e.d && state !== 'over' && serveT <= 0) {
-        const d = e.d;
-        if ([d.x, d.y, d.vx, d.vy].every(Number.isFinite) && Math.hypot(puck.x - d.x, puck.y - d.y) < 260) {
-          puck.x = clamp(d.x, PR, TW - PR); puck.y = clamp(d.y, PR, TH / 2 + PR);
-          puck.vx = d.vx; puck.vy = d.vy;
-          net.pending = null;
-          sfx.hit(Math.hypot(d.vx, d.vy));
-        }
-      }
+      if (e.type === 'hit' && !e.mine) onHit(e.d);
     });
     r.on('player-left', () => leftAlone('Your rival left the match.'));
     r.on('closed', ev => { if (ev && ev.reason !== 'left') leftAlone('The match was closed.'); });
@@ -417,11 +426,11 @@
   }
   function hostSend(dt) {
     net.acc += dt;
-    if (net.acc < 1 / NET_HZ) return;
+    if (net.acc < 1 / (net.direct ? NET_HZ_DIRECT : NET_HZ)) return;
     net.acc = 0;
     net.seq++;
     net.sentAt[net.seq % 128] = { n: net.seq, t: performance.now() };
-    room.replaceState({
+    const st = {
       p: [R(puck.x), R(puck.y), R(puck.vx), R(puck.vy)],
       h: [R(me.x), R(me.y), R(me.vx), R(me.vy)],
       e: net.peerSeq,
@@ -429,10 +438,13 @@
       sv: serveT > 0 ? 1 : 0,
       o: state === 'over' ? (score[0] >= WIN ? 0 : 1) : -1,
       n: net.seq,
-    }).catch(() => {});
+    };
+    if (!room.sendDirect({ k: 's', s: st })) room.replaceState(st).catch(() => {});
+    else if (net.seq % 30 === 0) room.replaceState(st).catch(() => {});   // copia lenta su Firebase, di riserva
   }
   function guestState(s) {
     if (!s.p || !s.h || !s.s) return;
+    if (net.last && typeof s.n === 'number' && s.n <= net.last.n && s.n > net.last.n - 1000) return;   // vecchio o fuori ordine
     net.last = s; net.recvAt = performance.now();
     heard();
     if (typeof s.e === 'number') rttSample(s.e);
@@ -481,11 +493,12 @@
   function guestUpdate(dt) {
     movePaddle(me, dt, true);
     net.acc += dt;
-    if (net.acc >= 1 / NET_HZ) {
+    if (net.acc >= 1 / (net.direct ? NET_HZ_DIRECT : NET_HZ)) {
       net.acc = 0;
       net.mineSeq++;
       net.sentAt[net.mineSeq % 128] = { n: net.mineSeq, t: performance.now() };
-      room.setMine({ x: R(TW - me.x), y: R(TH - me.y), n: net.mineSeq, e: net.last ? net.last.n : 0 }).catch(() => {});
+      const mine = { x: R(TW - me.x), y: R(TH - me.y), n: net.mineSeq, e: net.last ? net.last.n : 0 };
+      if (!room.sendDirect({ k: 'm', d: mine }) || net.mineSeq % 30 === 0) room.setMine(mine).catch(() => {});
     }
     const s = net.last;
     if (!s) return;
@@ -513,7 +526,8 @@
           net.lastHit = now;
           sfx.hit(Math.hypot(vx, vy));
           spark(x, y, COL.p1, 6);
-          room.send('hit', { x: R(TW - x), y: R(TH - y), vx: R(-vx), vy: R(-vy) }).catch(() => {});
+          const hit = { x: R(TW - x), y: R(TH - y), vx: R(-vx), vy: R(-vy) };
+          if (!room.sendDirect({ k: 'hit', d: hit }, { reliable: true })) room.send('hit', hit).catch(() => {});
         }
       }
     }

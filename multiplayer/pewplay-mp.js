@@ -24,6 +24,9 @@
  *   room.setState({ ball: { x, y } });   // stato condiviso (di solito lo scrive l'host)
  *   room.setMine({ paddle: y });          // dati solo miei, gli altri li leggono
  *   room.send('goal', { by: room.slot }); // evento una tantum
+ *   room.on('direct', open => ...);       // collegamento diretto aperto/chiuso (solo 2 giocatori)
+ *   room.sendDirect({ k: 's', ... }) || room.setState(...);  // diretto se possibile, altrimenti Firebase
+ *   room.on('direct-message', msg => ...);
  *   room.leave();
  *
  * La configurazione Firebase sta in firebase-config.js (non è un segreto: la proteggono
@@ -40,6 +43,11 @@ const SDK_BASE = 'https://www.gstatic.com/firebasejs/';
 const SDK_VERSIONS = ['12.0.0', '11.0.0', '10.14.1'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // niente 0/O, 1/I
 const CODE_LENGTH = 6;
+// Collegamento diretto tra i due giocatori (WebRTC): Firebase serve solo a presentarli.
+// I server STUN pubblici (gratuiti) dicono a ogni browser il suo indirizzo di rete: non vedono i dati
+// di gioco. Se il collegamento diretto non riesce, tutto continua a passare da Firebase.
+const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+const ICE_WAIT = 2500; // ms massimi per raccogliere gli indirizzi prima di mandare l'offerta
 const QUEUE_MAX_AGE = 2 * 60 * 1000; // ignora annunci in coda più vecchi di 2 minuti
 const EVENT_KEEP = 50;               // eventi tenuti nel database per stanza
 
@@ -224,6 +232,9 @@ async function connect(opts) {
       this._onLeave = [];
       this._base = roomPath(code);
       this._wasFull = false;
+      this.direct = false;        // true quando il collegamento diretto è aperto
+      this._pc = null;
+      this._dc = {};
     }
 
     async _start() {
@@ -247,6 +258,7 @@ async function connect(opts) {
         const full = Object.keys(next).length >= this.max;
         if (full && !this._wasFull) {
           this._wasFull = true;
+          this._startDirect();
           if (this.isHost) f.update(r(`${base}/meta`), { status: 'full' }).catch(() => {});
           this.emit('full', this.players);
         } else if (!full && this._wasFull) {
@@ -260,6 +272,11 @@ async function connect(opts) {
       this._off.push(f.onChildAdded(r(`${base}/events`), s => {
         const e = s.val();
         if (!e || e.t < startedAt) return;
+        if (typeof e.type === 'string' && e.type.indexOf('rtc-') === 0) {
+          if (e.from !== uid) this._onSignal(e);
+          if (this.isHost) this._trimEvents();
+          return;
+        }
         this.emit('event', { id: s.key, ...e, mine: e.from === uid });
         if (this.isHost) this._trimEvents();
       }));
@@ -287,6 +304,81 @@ async function connect(opts) {
     /** Solo l'host: segna la partita come iniziata (la stanza sparisce dalla coda). */
     markPlaying() { return this.isHost ? f.update(r(`${this._base}/meta`), { status: 'playing' }) : Promise.resolve(); }
 
+    // ── collegamento diretto (WebRTC, solo stanze da 2) ──
+    _startDirect() {
+      if (this._pc || this.closed || this.max !== 2 || typeof RTCPeerConnection === 'undefined') return;
+      let pc;
+      try { pc = this._pc = new RTCPeerConnection({ iceServers: ICE_SERVERS }); } catch (e) { return; }
+      const setup = ch => {
+        this._dc[ch.label] = ch;
+        ch.onopen = () => this._directState();
+        ch.onclose = () => this._directState();
+        ch.onmessage = ev => {
+          let msg = null;
+          try { msg = JSON.parse(ev.data); } catch (e) { return; }
+          if (msg && typeof msg === 'object') this.emit('direct-message', msg);
+        };
+      };
+      if (this.isHost) {
+        setup(pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 })); // stato continuo: meglio perso che in ritardo
+        setup(pc.createDataChannel('sure', { ordered: true }));                     // messaggi che devono arrivare
+      } else pc.ondatachannel = ev => setup(ev.channel);
+      pc.onconnectionstatechange = () => this._directState();
+      if (this.isHost) {
+        (async () => {
+          try {
+            await pc.setLocalDescription(await pc.createOffer());
+            await this._gathered();
+            if (!this.closed) await this.send('rtc-offer', { sdp: pc.localDescription.sdp });
+          } catch (e) { console.warn('PewPlay MP: collegamento diretto non disponibile, si usa Firebase', e); }
+        })();
+      }
+    }
+    _gathered() {
+      const pc = this._pc;
+      return new Promise(res => {
+        if (!pc || pc.iceGatheringState === 'complete') return res();
+        const t = setTimeout(res, ICE_WAIT);
+        pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+      });
+    }
+    async _onSignal(e) {
+      if (!this._pc) this._startDirect();
+      const pc = this._pc;
+      if (!pc || !e.d || typeof e.d.sdp !== 'string') return;
+      try {
+        if (e.type === 'rtc-offer' && !this.isHost && pc.signalingState === 'stable' && !pc.remoteDescription) {
+          await pc.setRemoteDescription({ type: 'offer', sdp: e.d.sdp });
+          await pc.setLocalDescription(await pc.createAnswer());
+          await this._gathered();
+          if (!this.closed) await this.send('rtc-answer', { sdp: pc.localDescription.sdp });
+        } else if (e.type === 'rtc-answer' && this.isHost && pc.signalingState === 'have-local-offer') {
+          await pc.setRemoteDescription({ type: 'answer', sdp: e.d.sdp });
+        }
+      } catch (err) { console.warn('PewPlay MP: collegamento diretto non riuscito, si usa Firebase', err); }
+    }
+    _directState() {
+      const pc = this._pc;
+      const ok = name => this._dc[name] && this._dc[name].readyState === 'open';
+      const open = !!pc && !this.closed && ok('fast') && ok('sure') && !/failed|closed|disconnected/.test(pc.connectionState || '');
+      if (open !== this.direct) { this.direct = open; this.emit('direct', open); }
+    }
+    _stopDirect() {
+      try { if (this._pc) this._pc.close(); } catch (e) { /* già chiuso */ }
+      this._pc = null; this._dc = {};
+      if (this.direct) { this.direct = false; this.emit('direct', false); }
+    }
+    /**
+     * Manda un messaggio direttamente all'altro giocatore (senza passare da Firebase).
+     * Ritorna false se il collegamento diretto non è aperto: allora usa setState/setMine/send.
+     * reliable: false (predefinito) = veloce, può andare perso o arrivare fuori ordine (stato continuo);
+     * reliable: true = arriva sempre e in ordine (colpi, eventi).
+     */
+    sendDirect(msg, opts) {
+      const ch = this._dc[opts && opts.reliable ? 'sure' : 'fast'];
+      if (!this.direct || !ch || ch.readyState !== 'open') return false;
+      try { ch.send(JSON.stringify(msg)); return true; } catch (e) { return false; }
+    }
     async _trimEvents() {
       if (this._trimming) return;
       this._trimming = true;
@@ -306,6 +398,7 @@ async function connect(opts) {
     _closed(reason) {
       if (this.closed) return;
       this.closed = true;
+      this._stopDirect();
       this._off.forEach(off => off());
       this._off = [];
       this.emit('closed', { reason });
@@ -335,5 +428,5 @@ async function connect(opts) {
   return { uid, game, createRoom, joinRoom, quickMatch, normalizeCode };
 }
 
-global.PewPlayMP = { connect, normalizeCode, version: '1.1.0' };
+global.PewPlayMP = { connect, normalizeCode, version: '1.2.0' };
 })(typeof window !== 'undefined' ? window : globalThis);
