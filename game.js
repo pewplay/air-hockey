@@ -9,7 +9,7 @@
   const TW = 500, TH = 800, GOAL = 170, PR = 22, MR = 36, WIN = 7;
   const LEVELS = ['Easy', 'Normal', 'Hard'];
   const AI_SPEED = [520, 820, 1150];
-  const NET_HZ = 15;
+  const NET_HZ = 30;            // aggiornamenti al secondo (stato dell'host e mazza dell'ospite)
 
   const COL = {
     bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', dot: 'rgba(60,60,110,.10)',
@@ -296,10 +296,13 @@
       ctx.textAlign = 'left'; ctx.fillStyle = COL.p2;
       ctx.fillText(sc[1] + '  ' + nm[1], 16 + ctx.measureText(nm[0] + '  ' + sc[0]).width + 26, y);
     }
-    if (W >= 600 && !view.rot) {
-      ctx.textAlign = 'center'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
-      ctx.fillText('FIRST TO ' + WIN, W / 2, view.rot ? H - 18 : 30);
-    }
+    ctx.textAlign = 'center'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
+    if (mode === 'online' && net && net.rtt) {
+      // ritardo di rete: verde fino a 100 ms, giallo fino a 200, rosso oltre
+      const ms = Math.round(net.rtt);
+      ctx.fillStyle = ms <= 100 ? '#22a06b' : ms <= 200 ? '#d39b00' : '#e5484d';
+      ctx.fillText('Ping ' + ms + ' ms', W / 2, view.rot ? H - 18 : 30);
+    } else if (W >= 600 && !view.rot) ctx.fillText('FIRST TO ' + WIN, W / 2, 30);
   }
 
   function spark(x, y, c, n) {
@@ -376,6 +379,7 @@
       prevVy: 0, prevScore: [0, 0], ended: false,
       pending: null, local: null, lastHit: 0,
       lastSeen: performance.now(), waiting: false, mineSeq: 0,
+      sentAt: {}, rtt: 0, peerSeq: 0, target: null,
     };
     if (net.host) r.markPlaying();
     r.on('players-data', all => {
@@ -384,6 +388,8 @@
         if (uid === r.uid || !all[uid]) continue;
         const d = all[uid];
         if (typeof d.x === 'number' && typeof d.y === 'number') { op.tx = d.x; op.ty = d.y; heard(); }
+        if (typeof d.n === 'number') net.peerSeq = d.n;
+        if (typeof d.e === 'number') rttSample(d.e);
       }
     });
     r.on('state', s => { if (net && !net.host && s) guestState(s); });
@@ -413,19 +419,26 @@
     net.acc += dt;
     if (net.acc < 1 / NET_HZ) return;
     net.acc = 0;
+    net.seq++;
+    net.sentAt[net.seq % 128] = { n: net.seq, t: performance.now() };
     room.replaceState({
       p: [R(puck.x), R(puck.y), R(puck.vx), R(puck.vy)],
-      h: [R(me.x), R(me.y)],
+      h: [R(me.x), R(me.y), R(me.vx), R(me.vy)],
+      e: net.peerSeq,
       s: [score[0], score[1]],
       sv: serveT > 0 ? 1 : 0,
       o: state === 'over' ? (score[0] >= WIN ? 0 : 1) : -1,
-      n: ++net.seq,
+      n: net.seq,
     }).catch(() => {});
   }
   function guestState(s) {
     if (!s.p || !s.h || !s.s) return;
     net.last = s; net.recvAt = performance.now();
     heard();
+    if (typeof s.e === 'number') rttSample(s.e);
+    // dove sarà il disco "adesso": stato dell'host + metà del ritardo di rete, nelle mie coordinate
+    const lead = Math.min(0.2, (net.rtt || 120) / 2000);
+    net.target = advancePuck({ x: TW - s.p[0], y: TH - s.p[1], vx: -s.p[2], vy: -s.p[3] }, s.sv ? 0 : lead);
     const sc = [s.s[1], s.s[0]];               // flip: my score first
     if (sc[0] !== net.prevScore[0] || sc[1] !== net.prevScore[1]) {
       const restart = sc[0] + sc[1] < net.prevScore[0] + net.prevScore[1];   // rivincita: punteggio azzerato
@@ -441,25 +454,51 @@
     if (s.o >= 0 && !net.ended) { net.ended = true; finish(s.o === 1 ? 0 : 1); }
     if (s.o < 0 && net.ended) { net.ended = false; state = 'playing'; hideOverlay(); }
   }
+  // ritardo andata e ritorno: ogni lato rimanda l'ultimo numero ricevuto dall'altro
+  function rttSample(seq) {
+    const rec = net.sentAt[seq % 128];
+    if (!rec || rec.n !== seq || rec.used) return;
+    rec.used = true;
+    const ms = performance.now() - rec.t;
+    if (ms > 0 && ms < 3000) net.rtt = net.rtt ? net.rtt * 0.85 + ms * 0.15 : ms;
+  }
+  // muove il disco senza mazze (pareti, porte, attrito): previsione dell'ospite
+  function advancePuck(p, t) {
+    const q = { x: p.x, y: p.y, vx: p.vx, vy: p.vy };
+    let left = t;
+    while (left > 1e-4) {
+      const h = Math.min(1 / 120, left); left -= h;
+      q.x += q.vx * h; q.y += q.vy * h;
+      const f = Math.pow(0.996, h * 60); q.vx *= f; q.vy *= f;
+      if (q.x < PR) { q.x = PR; q.vx = Math.abs(q.vx) * 0.92; }
+      if (q.x > TW - PR) { q.x = TW - PR; q.vx = -Math.abs(q.vx) * 0.92; }
+      const mouth = q.x > TW / 2 - GOAL / 2 && q.x < TW / 2 + GOAL / 2;
+      if (q.y < PR && !mouth) { q.y = PR; q.vy = Math.abs(q.vy) * 0.92; }
+      if (q.y > TH - PR && !mouth) { q.y = TH - PR; q.vy = -Math.abs(q.vy) * 0.92; }
+    }
+    return q;
+  }
   function guestUpdate(dt) {
     movePaddle(me, dt, true);
     net.acc += dt;
     if (net.acc >= 1 / NET_HZ) {
       net.acc = 0;
-      room.setMine({ x: R(TW - me.x), y: R(TH - me.y), n: ++net.mineSeq }).catch(() => {});
+      net.mineSeq++;
+      net.sentAt[net.mineSeq % 128] = { n: net.mineSeq, t: performance.now() };
+      room.setMine({ x: R(TW - me.x), y: R(TH - me.y), n: net.mineSeq, e: net.last ? net.last.n : 0 }).catch(() => {});
     }
     const s = net.last;
     if (!s) return;
     const v = net.view;
     const k = Math.min(1, dt * 18);
     const now = performance.now();
-    // dove l'host dice che è il disco (estrapolato), nelle mie coordinate
-    const age = Math.min(0.25, (now - net.recvAt) / 1000);
-    let px = TW - (s.p[0] + s.p[2] * age), py = TH - (s.p[1] + s.p[3] * age);
-    px = clamp(px, PR, TW - PR);
+    // il disco "adesso" secondo l'host: la previsione avanza ogni frame con la stessa fisica
+    if (net.target && !s.sv) net.target = advancePuck(net.target, dt);
+    const tgt = net.target || { x: TW - s.p[0], y: TH - s.p[1] };
+    const px = tgt.x, py = tgt.y;
     // il mio colpo: lo calcolo qui, lo mostro subito e lo mando all'host
     if (state === 'playing' && !s.sv && now - net.lastHit > 140) {
-      const cur = net.local || { x: v.puck.x, y: v.puck.y, vx: -s.p[2], vy: -s.p[3] };
+      const cur = net.local || { x: v.puck.x, y: v.puck.y, vx: net.target ? net.target.vx : -s.p[2], vy: net.target ? net.target.vy : -s.p[3] };
       const dx = cur.x - me.x, dy = cur.y - me.y, d = Math.hypot(dx, dy);
       if (d > 0 && d < PR + MR) {
         const nx = dx / d, ny = dy / d;
@@ -470,6 +509,7 @@
           if (sp > 1500) { vx *= 1500 / sp; vy *= 1500 / sp; }
           const x = me.x + nx * (PR + MR), y = me.y + ny * (PR + MR);
           net.local = { x, y, vx, vy, t: 0 };
+          net.target = { x, y, vx, vy };
           net.lastHit = now;
           sfx.hit(Math.hypot(vx, vy));
           spark(x, y, COL.p1, 6);
@@ -487,10 +527,13 @@
       const confirmed = L.t > 0.08 && Math.sign(-s.p[3]) === Math.sign(L.vy) && Math.hypot(px - L.x, py - L.y) < 90;
       if (confirmed || L.t > 0.4) net.local = null;
       v.puck.x = L.x; v.puck.y = L.y;
-    } else if (Math.hypot(px - v.puck.x, py - v.puck.y) > 160) { v.puck.x = px; v.puck.y = py; }
-    else { v.puck.x += (px - v.puck.x) * k; v.puck.y += (py - v.puck.y) * k; }
-    v.op.x += ((TW - s.h[0]) - v.op.x) * k;
-    v.op.y += ((TH - s.h[1]) - v.op.y) * k;
+    } else if (Math.hypot(px - v.puck.x, py - v.puck.y) > 90) { v.puck.x = px; v.puck.y = py; }
+    else { const kc = Math.min(1, dt * 28); v.puck.x += (px - v.puck.x) * kc; v.puck.y += (py - v.puck.y) * kc; }
+    const age = Math.min(0.15, (now - net.recvAt) / 1000 + (net.rtt || 120) / 2000);
+    const hx = TW - (s.h[0] + (s.h[2] || 0) * age), hy = TH - (s.h[1] + (s.h[3] || 0) * age);
+    const km = Math.min(1, dt * 30);
+    v.op.x += (clamp(hx, MR, TW - MR) - v.op.x) * km;
+    v.op.y += (clamp(hy, MR, TH / 2 - MR) - v.op.y) * km;
   }
   // ── l'avversario non risponde più (app chiusa, telefono in tasca, rete persa) ──
   const WAIT_AFTER = 4000, GIVE_UP_AFTER = 15000;
