@@ -316,6 +316,7 @@
     last = now;
     time += dt;
     if (state === 'playing' || (mode === 'online' && net && state !== 'menu')) update(dt);
+    if (mode === 'online' && net) watchdog();
     for (const q of sparks) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.96; q.vy *= 0.96; }
     sparks = sparks.filter(q => q.life > 0);
     flash = Math.max(0, flash - dt * 1.6);
@@ -341,7 +342,7 @@
     }
 
     if (mode === 'online' && !net.host) { guestUpdate(dt); return; }
-    if (mode === 'online' && state === 'over') { hostSend(dt); return; }
+    if (mode === 'online' && (state === 'over' || net.waiting)) { hostSend(dt); return; }
     if (mode === 'online' && net.pending !== null) {
       // gol nella porta dell'ospite in attesa: un suo colpo appena arrivato può ancora salvarlo
       net.pending -= dt;
@@ -374,6 +375,7 @@
       view: { puck: { x: TW / 2, y: TH / 2 }, op: { x: TW / 2, y: 110 }, score: [0, 0], serve: true },
       prevVy: 0, prevScore: [0, 0], ended: false,
       pending: null, local: null, lastHit: 0,
+      lastSeen: performance.now(), waiting: false, mineSeq: 0,
     };
     if (net.host) r.markPlaying();
     r.on('players-data', all => {
@@ -381,7 +383,7 @@
       for (const uid in all) {
         if (uid === r.uid || !all[uid]) continue;
         const d = all[uid];
-        if (typeof d.x === 'number' && typeof d.y === 'number') { op.tx = d.x; op.ty = d.y; }
+        if (typeof d.x === 'number' && typeof d.y === 'number') { op.tx = d.x; op.ty = d.y; heard(); }
       }
     });
     r.on('state', s => { if (net && !net.host && s) guestState(s); });
@@ -423,6 +425,7 @@
   function guestState(s) {
     if (!s.p || !s.h || !s.s) return;
     net.last = s; net.recvAt = performance.now();
+    heard();
     const sc = [s.s[1], s.s[0]];               // flip: my score first
     if (sc[0] !== net.prevScore[0] || sc[1] !== net.prevScore[1]) {
       const restart = sc[0] + sc[1] < net.prevScore[0] + net.prevScore[1];   // rivincita: punteggio azzerato
@@ -443,7 +446,7 @@
     net.acc += dt;
     if (net.acc >= 1 / NET_HZ) {
       net.acc = 0;
-      room.setMine({ x: R(TW - me.x), y: R(TH - me.y) }).catch(() => {});
+      room.setMine({ x: R(TW - me.x), y: R(TH - me.y), n: ++net.mineSeq }).catch(() => {});
     }
     const s = net.last;
     if (!s) return;
@@ -488,6 +491,31 @@
     else { v.puck.x += (px - v.puck.x) * k; v.puck.y += (py - v.puck.y) * k; }
     v.op.x += ((TW - s.h[0]) - v.op.x) * k;
     v.op.y += ((TH - s.h[1]) - v.op.y) * k;
+  }
+  // ── l'avversario non risponde più (app chiusa, telefono in tasca, rete persa) ──
+  const WAIT_AFTER = 4000, GIVE_UP_AFTER = 15000;
+  function heard() {
+    if (!net) return;
+    net.lastSeen = performance.now();
+    if (net.waiting) {
+      net.waiting = false;
+      if (net.prevState === 'over') { if (net.resumeOver) net.resumeOver(); }
+      else if (net.prevState === 'paused') { state = 'playing'; pause(); }
+      else { state = 'playing'; hideOverlay(); }
+    }
+  }
+  function watchdog() {
+    const silent = performance.now() - net.lastSeen;
+    if (silent > GIVE_UP_AFTER) { leftAlone('Your rival lost the connection or closed the game.'); return; }
+    if (silent > WAIT_AFTER && !net.waiting) {
+      net.waiting = true;
+      net.prevState = state;
+      const wasOver = state === 'over';
+      const title = ovTitle.textContent, text = ovText.textContent, oa = ovActions, p1 = ovPrimary.textContent, p2 = ovSecondary.textContent;
+      net.resumeOver = wasOver ? () => showActions(title, text, p1, oa.primary, p2, oa.secondary) : null;
+      if (!wasOver) state = 'paused';
+      showActions('Connection', 'Waiting for your rival…\nThe match ends if they do not come back.', 'Leave match', () => { leaveOnline(); openMenu(); }, null, null);
+    }
   }
   function leftAlone(msg) {
     if (!net) return;
@@ -633,7 +661,17 @@
   press(btnSound, () => setSound(!soundOn));
   for (const b of [btnPause, btnSound]) b.addEventListener('pointerdown', e => e.stopPropagation());
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  // online: chi resta via troppo a lungo esce dalla partita, così l'altro non resta bloccato
+  let awayTimer = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pause();
+      if (room) awayTimer = setTimeout(() => {
+        if (document.hidden && room) { leaveOnline(); state = 'over'; mode = 'cpu'; showActions('Match over', 'You were away too long and left the online match.', 'Main menu', openMenu, null, null); }
+      }, GIVE_UP_AFTER);
+    } else clearTimeout(awayTimer);
+  });
+  window.addEventListener('pagehide', () => leaveOnline());
   window.addEventListener('resize', resize);
   window.addEventListener('beforeunload', () => leaveOnline());
 
