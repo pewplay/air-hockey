@@ -12,11 +12,22 @@
   const NET_HZ = 15;
 
   const COL = {
-    bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#12121b',
-    line: '#6a4af0', circle: '#2c2c3d', goal: '#0a0a0f',
-    p1: '#2dd4bf', p2: '#fb7185', puck: '#f2f2f7', puckRing: '#c4c4d4',
-    text: '#f2f2f7', muted: '#a1a1b3',
+    bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', dot: 'rgba(60,60,110,.10)',
+    line: '#6a4af0', circle: '#9aa3c7', goal: '#0a0a0f',
+    p1: '#14a39a', p1in: '#9fe6df', p2: '#ef5b3a', p2in: '#ffc3b3', puck: '#2b2422', puckRing: '#6a5a52',
+    text: '#f2f2f7', muted: '#a1a1b3', glow: 'rgba(124,92,252,.08)',
   };
+  // colori che cambiano con il tema del sito (chiaro / scuro)
+  const THEMES = {
+    dark: { bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', goal: '#0a0a0f', text: '#f2f2f7', muted: '#a1a1b3', glow: 'rgba(124,92,252,.08)' },
+    light: { bg: '#f7f7fa', frame: '#dedde6', rim: '#ebeaf0', felt: '#ffffff', goal: '#c9c8d6', text: '#161622', muted: '#5f5f73', glow: 'rgba(124,92,252,.07)' },
+  };
+  function applyTheme() {
+    const t = (window.PewPlayTheme && window.PewPlayTheme.get()) || 'dark';
+    Object.assign(COL, THEMES[t] || THEMES.dark);
+  }
+  applyTheme();
+  window.addEventListener('pewplay-theme', applyTheme);
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(GAME_ID + ':' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -29,7 +40,7 @@
   const canvas = $('game');
   const ctx = canvas.getContext('2d');
   const overlay = $('overlay'), ovTitle = $('ov-title'), ovText = $('ov-text');
-  const menuEl = $('menu'), actionsEl = $('actions'), recordEl = $('record');
+  const startEl = $('start'), actionsEl = $('actions'), recordEl = $('record');
   const ovPrimary = $('ov-primary'), ovSecondary = $('ov-secondary');
   const btnPause = $('btn-pause'), btnSound = $('btn-sound');
   const segBtns = Array.from(document.querySelectorAll('.seg-btn'));
@@ -159,8 +170,8 @@
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     const rot = W > H * 1.05;
-    const pad = 12;                 // bordo del tavolo
-    const top = 58;
+    const pad = 22;                 // wooden frame
+    const top = rot ? 12 : 58;
     const w = (rot ? TH : TW) + pad * 2, h = (rot ? TW : TH) + pad * 2;
     const s = Math.min((W - 16) / w, (H - top - 12) / h);
     view = { s, rot, x: (W - (rot ? TH : TW) * s) / 2, y: top + (H - top - 12 - h * s) / 2 + pad * s };
@@ -184,49 +195,72 @@
   }
   function disc(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 
-  function mallet(p, col) {
-    disc(p.x, p.y, MR, col);
-    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(p.x, p.y, MR * 0.58, 0, Math.PI * 2); ctx.stroke();
-    disc(p.x, p.y, MR * 0.22, 'rgba(255,255,255,.85)');
+  function mallet(p, outer, inner) {
+    disc(p.x + 4, p.y + 6, MR, 'rgba(20,20,40,.18)');
+    disc(p.x, p.y, MR, outer);
+    disc(p.x, p.y, MR * 0.78, shade(outer));
+    disc(p.x, p.y, MR * 0.46, inner);
+    disc(p.x - MR * 0.12, p.y - MR * 0.14, MR * 0.16, 'rgba(255,255,255,.55)');
+  }
+  function shade(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.round(((n >> 16) & 255) * 0.82), g = Math.round(((n >> 8) & 255) * 0.82), b = Math.round((n & 255) * 0.82);
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
   }
 
   function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+    // warm floor glow
+    const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.max(W, H) * 0.7);
+    g.addColorStop(0, COL.glow); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
     const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
     tableTransform();
-    if (shake) ctx.translate(sx, sy);
-    // tavolo: superficie scura, linee sottili, niente texture
-    rr(-12, -12, TW + 24, TH + 24, 36); ctx.fillStyle = COL.frame; ctx.fill();
-    ctx.strokeStyle = COL.rim; ctx.lineWidth = 2; ctx.stroke();
-    rr(0, 0, TW, TH, 26); ctx.fillStyle = COL.felt; ctx.fill();
-    ctx.save(); rr(0, 0, TW, TH, 26); ctx.clip();
-    ctx.strokeStyle = COL.circle; ctx.lineWidth = 3;
+    if (shake) { ctx.translate(sx, sy); }
+    // frame
+    rr(-22, -22, TW + 44, TH + 44, 46); ctx.fillStyle = COL.frame; ctx.fill();
+    rr(-12, -12, TW + 24, TH + 24, 36); ctx.fillStyle = COL.rim; ctx.fill();
+    // felt
+    rr(0, 0, TW, TH, 28); ctx.fillStyle = COL.felt; ctx.fill();
+    ctx.save(); rr(0, 0, TW, TH, 28); ctx.clip();
+    ctx.fillStyle = COL.dot;
+    for (let y = 16; y < TH; y += 24) for (let x = (y / 24) % 2 ? 16 : 28; x < TW; x += 24) ctx.fillRect(x - 1, y - 1, 3, 3);
+    // halves tint
+    ctx.fillStyle = 'rgba(20,163,154,.05)'; ctx.fillRect(0, TH / 2, TW, TH / 2);
+    ctx.fillStyle = 'rgba(239,91,58,.05)'; ctx.fillRect(0, 0, TW, TH / 2);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = COL.line; ctx.beginPath(); ctx.moveTo(0, TH / 2); ctx.lineTo(TW, TH / 2); ctx.stroke();
+    ctx.strokeStyle = COL.circle; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(TW / 2, TH / 2, 64, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(TW / 2, 0, 100, 0, Math.PI); ctx.stroke();
-    ctx.beginPath(); ctx.arc(TW / 2, TH, 100, Math.PI, 0); ctx.stroke();
-    ctx.strokeStyle = COL.line; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(0, TH / 2); ctx.lineTo(TW, TH / 2); ctx.stroke();
-    if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash * 0.12 + ')'; ctx.fillRect(0, 0, TW, TH); }
+    disc(TW / 2, TH / 2, 8, COL.circle);
+    ctx.beginPath(); ctx.arc(TW / 2, 0, 104, 0, Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(TW / 2, TH, 104, Math.PI, 0); ctx.stroke();
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash * 0.45 + ')'; ctx.fillRect(0, 0, TW, TH); }
     ctx.restore();
-    // porte: fessura nel bordo con il colore di chi la difende
-    ctx.fillStyle = COL.p2; rr(TW / 2 - GOAL / 2, -12, GOAL, 8, 4); ctx.fill();
-    ctx.fillStyle = COL.p1; rr(TW / 2 - GOAL / 2, TH + 4, GOAL, 8, 4); ctx.fill();
+    // goal mouths
+    ctx.fillStyle = COL.goal;
+    rr(TW / 2 - GOAL / 2, -18, GOAL, 22, 8); ctx.fill();
+    rr(TW / 2 - GOAL / 2, TH - 4, GOAL, 22, 8); ctx.fill();
+    ctx.fillStyle = COL.p2; ctx.fillRect(TW / 2 - GOAL / 2, -20, GOAL, 3);
+    ctx.fillStyle = COL.p1; ctx.fillRect(TW / 2 - GOAL / 2, TH + 17, GOAL, 3);
 
     if (me) {
+      // sparks
       for (const q of sparks) { ctx.globalAlpha = Math.max(0, q.life / q.max); disc(q.x, q.y, q.r, q.c); }
       ctx.globalAlpha = 1;
+      // puck
       const pk = net && !net.host ? net.view.puck : puck;
       const serving = net && !net.host ? net.view.serve : serveT > 0;
       if (!serving || Math.sin(time * 18) > -0.3) {
+        disc(pk.x + 3, pk.y + 4, PR, 'rgba(20,20,40,.2)');
         disc(pk.x, pk.y, PR, COL.puck);
         ctx.strokeStyle = COL.puckRing; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(pk.x, pk.y, PR * 0.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(pk.x, pk.y, PR * 0.62, 0, Math.PI * 2); ctx.stroke();
       }
-      mallet(me, COL.p1);
-      mallet(net && !net.host ? net.view.op : op, COL.p2);
+      mallet(me, COL.p1, COL.p1in);
+      mallet(net && !net.host ? net.view.op : op, COL.p2, COL.p2in);
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -234,31 +268,36 @@
   }
 
   function names() {
-    if (mode === 'cpu') return ['You', 'CPU'];
+    if (mode === 'cpu') return ['You', LEVELS[level] + ' CPU'];
     if (mode === 'online') return ['You', 'Rival'];
-    return ['Player 1', 'Player 2'];
+    return ['Teal', 'Red'];
   }
-  // punteggio: una sola pastiglia in alto al centro, come i pannelli del sito
   function hud() {
     const nm = names();
     const sc = net && !net.host ? net.view.score : score;
-    const y = 10, h = 38;
-    ctx.font = '700 14px system-ui, sans-serif';
-    const left = nm[0], right = nm[1], mid = sc[0] + '  –  ' + sc[1];
-    ctx.font = '800 18px system-ui, sans-serif'; const wm = ctx.measureText(mid).width;
-    ctx.font = '600 13px system-ui, sans-serif'; const wl = ctx.measureText(left).width, wr = ctx.measureText(right).width;
-    const w = wl + wr + wm + 26 * 2 + 32 + 20;
-    let x = W / 2 - w / 2;
-    if (x + w > W - 112) x = Math.max(10, W - 112 - w);
-    rr(x, y, w, h, 12); ctx.fillStyle = 'rgba(20,20,29,.92)'; ctx.fill();
-    ctx.strokeStyle = '#252532'; ctx.lineWidth = 1; ctx.stroke();
+    // big faint score digits on each half
+    const a = toScreen(TW / 2, TH * 0.75), b = toScreen(TW / 2, TH * 0.25);
+    const fs = Math.round(view.s * 150);
+    ctx.font = '900 ' + fs + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(20,163,154,.16)'; ctx.fillText(String(sc[0]), a.x, a.y);
+    ctx.fillStyle = 'rgba(239,91,58,.16)'; ctx.fillText(String(sc[1]), b.x, b.y);
+    // label strip
+    ctx.font = '800 15px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    let cx = x + 14;
-    disc(cx + 5, y + h / 2, 5, COL.p1); cx += 16;
-    ctx.textAlign = 'left'; ctx.fillStyle = COL.muted; ctx.font = '600 13px system-ui, sans-serif'; ctx.fillText(left, cx, y + h / 2); cx += wl + 16;
-    ctx.fillStyle = COL.text; ctx.font = '800 18px system-ui, sans-serif'; ctx.fillText(mid, cx, y + h / 2 + 1); cx += wm + 16;
-    ctx.fillStyle = COL.muted; ctx.font = '600 13px system-ui, sans-serif'; ctx.fillText(right, cx, y + h / 2); cx += wr + 6;
-    disc(cx + 5, y + h / 2, 5, COL.p2);
+    const y = view.rot ? H - 18 : 30;
+    if (view.rot) {
+      ctx.textAlign = 'left'; ctx.fillStyle = COL.p1; ctx.fillText(nm[0] + '  ' + sc[0], 16, y);
+      ctx.textAlign = 'right'; ctx.fillStyle = COL.p2; ctx.fillText(sc[1] + '  ' + nm[1], W - 16, y);
+    } else {
+      ctx.textAlign = 'left'; ctx.fillStyle = COL.p1; ctx.fillText(nm[0] + '  ' + sc[0], 16, y);
+      ctx.textAlign = 'left'; ctx.fillStyle = COL.p2;
+      ctx.fillText(sc[1] + '  ' + nm[1], 16 + ctx.measureText(nm[0] + '  ' + sc[0]).width + 26, y);
+    }
+    if (W >= 600 && !view.rot) {
+      ctx.textAlign = 'center'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
+      ctx.fillText('FIRST TO ' + WIN, W / 2, view.rot ? H - 18 : 30);
+    }
   }
 
   function spark(x, y, c, n) {
@@ -445,11 +484,9 @@
     leaveOnline();
     state = 'menu';
     if (!me) newMatch();
-    ovTitle.textContent = 'Main menu';
-    ovText.textContent = 'Slide your mallet, bank the puck off the rails and score. First to ' + WIN + ' wins.';
-    menuEl.classList.remove('hidden');
-    actionsEl.classList.add('hidden');
-    overlay.classList.remove('hidden');
+    overlay.classList.add('hidden');
+    startEl.classList.remove('hidden');
+    startEl.scrollTop = 0;
     paintLevel();
     const st = store.get('stats-' + level, { w: 0, l: 0 });
     recordEl.textContent = st.w + st.l ? LEVELS[level] + ' record: ' + st.w + ' wins · ' + st.l + ' losses' : '';
@@ -457,15 +494,13 @@
   function showActions(title, text, primary, onPrimary, secondary, onSecondary) {
     ovTitle.textContent = title;
     ovText.textContent = text;
-    menuEl.classList.add('hidden');
-    actionsEl.classList.remove('hidden');
     ovPrimary.textContent = primary;
     ovSecondary.textContent = secondary || '';
     ovSecondary.classList.toggle('hidden', !secondary);
     ovActions = { primary: onPrimary, secondary: onSecondary };
     overlay.classList.remove('hidden');
   }
-  function hideOverlay() { overlay.classList.add('hidden'); }
+  function hideOverlay() { overlay.classList.add('hidden'); startEl.classList.add('hidden'); }
   function pause() {
     if (state !== 'playing') return;
     state = 'paused';
@@ -518,8 +553,9 @@
       if (state === 'playing') pause(); else if (state === 'paused') resume();
       return;
     }
+    if (!startEl.classList.contains('hidden')) return; // schermata iniziale: tastiera ai pulsanti
     if (!overlay.classList.contains('hidden')) {
-      if ((e.code === 'Enter' || e.code === 'Space') && !onButton && !actionsEl.classList.contains('hidden')) { e.preventDefault(); ovActions.primary && ovActions.primary(); }
+      if ((e.code === 'Enter' || e.code === 'Space') && !onButton) { e.preventDefault(); ovActions.primary && ovActions.primary(); }
       return;
     }
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
@@ -534,7 +570,6 @@
   press($('btn-duo'), () => startLocal('duo'));
   press($('btn-online'), () => {
     if (!window.PewPlayLobby) return;
-    overlay.classList.add('hidden');
     window.PewPlayLobby.open({ game: GAME_ID, max: 2, title: 'Play online', gameTitle: 'Air Hockey', onReady: startOnline, onCancel: openMenu });
   });
   press(ovPrimary, () => ovActions.primary && ovActions.primary());

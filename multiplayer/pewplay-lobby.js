@@ -20,33 +20,33 @@
   // Stesso pannello di ui/pewplay-ui.css: il gioco non cambia aspetto quando si apre l'online.
   var CSS = '' +
     '.ppl{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;' +
-    'background:rgba(10,10,15,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
-    'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f2f2f7;padding:16px;overflow-y:auto}' +
-    '.ppl-box{width:min(360px,100%);margin:auto;background:#14141d;border:1px solid #252532;border-radius:20px;' +
-    'padding:22px 20px 18px;box-shadow:0 24px 60px rgba(0,0,0,.5);text-align:center;display:flex;flex-direction:column;gap:8px;' +
+    'background:var(--pp-backdrop,rgba(10,10,15,.72));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
+    'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--pp-text,#f2f2f7);padding:16px;overflow-y:auto}' +
+    '.ppl-box{width:min(360px,100%);margin:auto;background:var(--pp-panel,#14141d);border:1px solid var(--pp-border,#252532);border-radius:20px;' +
+    'padding:22px 20px 18px;box-shadow:var(--pp-shadow,0 24px 60px rgba(0,0,0,.5));text-align:center;display:flex;flex-direction:column;gap:8px;' +
     'animation:ppl-f .15s ease-out}' +
     '@keyframes ppl-f{from{opacity:0}}' +
-    '.ppl-eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#8e8ea3;min-height:14px}' +
+    '.ppl-eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--pp-text-3,#8e8ea3);min-height:14px}' +
     '.ppl h2{font-size:26px;margin:0;font-weight:800;letter-spacing:-.02em;line-height:1.1}' +
-    '.ppl p{font-size:14px;color:#a1a1b3;margin:0 0 6px;line-height:1.5}' +
-    '.ppl-btn{display:block;width:100%;min-height:48px;margin:0;padding:8px 16px;border:1px solid #252532;border-radius:12px;' +
-    'font:700 15px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f2f2f7;background:#1c1c27;cursor:pointer;' +
+    '.ppl p{font-size:14px;color:var(--pp-text-2,#a1a1b3);margin:0 0 6px;line-height:1.5}' +
+    '.ppl-btn{display:block;width:100%;min-height:48px;margin:0;padding:8px 16px;border:1px solid var(--pp-border,#252532);border-radius:12px;' +
+    'font:700 15px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--pp-text,#f2f2f7);background:var(--pp-raised,#1c1c27);cursor:pointer;' +
     'transition:background .15s,border-color .15s,transform .1s}' +
-    '.ppl-btn:hover{background:#232331;border-color:rgba(124,92,252,.45)}.ppl-btn:active{transform:scale(.97)}' +
+    '.ppl-btn:hover{background:var(--pp-raised-hover,#232331);border-color:rgba(124,92,252,.45)}.ppl-btn:active{transform:scale(.97)}' +
     '.ppl-btn:focus-visible{outline:3px solid rgba(124,92,252,.6);outline-offset:3px}' +
     '.ppl-btn.primary{background:#6a4af0;border-color:transparent;color:#fff}.ppl-btn.primary:hover{background:#7653f5}' +
     '.ppl-btn.primary small{color:rgba(255,255,255,.78)}' +
-    '.ppl-btn.ghost{background:transparent;border-color:transparent;color:#a1a1b3;min-height:44px}' +
-    '.ppl-btn.ghost:hover{background:#1c1c27;color:#f2f2f7}' +
-    '.ppl-btn small{display:block;font-weight:500;font-size:12px;color:#a1a1b3;margin-top:2px}' +
+    '.ppl-btn.ghost{background:transparent;border-color:transparent;color:var(--pp-text-2,#a1a1b3);min-height:44px}' +
+    '.ppl-btn.ghost:hover{background:var(--pp-raised,#1c1c27);color:var(--pp-text,#f2f2f7)}' +
+    '.ppl-btn small{display:block;font-weight:500;font-size:12px;color:var(--pp-text-2,#a1a1b3);margin-top:2px}' +
     '.ppl-code{font:800 34px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:6px;margin:6px 0;' +
     'user-select:all;-webkit-user-select:all}' +
     '.ppl-input{width:100%;min-height:52px;text-align:center;font:700 26px/1 ui-monospace,Menlo,monospace;' +
-    'letter-spacing:5px;text-transform:uppercase;background:#0a0a0f;color:#f2f2f7;border:1px solid #252532;' +
+    'letter-spacing:5px;text-transform:uppercase;background:var(--pp-bg,#0a0a0f);color:var(--pp-text,#f2f2f7);border:1px solid var(--pp-border,#252532);' +
     'border-radius:12px;margin:0;padding:8px}' +
     '.ppl-input:focus{outline:2px solid #7C5CFC;border-color:transparent}' +
-    '.ppl-err{color:#ff7a8a;font-size:13px;min-height:18px;margin:0}' +
-    '.ppl-spin{width:28px;height:28px;margin:6px auto 10px;border:3px solid #252532;' +
+    '.ppl-err{color:#e5484d;font-size:13px;min-height:18px;margin:0}' +
+    '.ppl-spin{width:28px;height:28px;margin:6px auto 10px;border:3px solid var(--pp-border,#252532);' +
     'border-top-color:#7C5CFC;border-radius:50%;animation:ppl-r .9s linear infinite}' +
     '@keyframes ppl-r{to{transform:rotate(360deg)}}' +
     '@media (prefers-reduced-motion:reduce){.ppl-spin{animation-duration:3s}.ppl-box{animation:none}}';
