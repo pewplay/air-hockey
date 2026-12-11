@@ -1,0 +1,134 @@
+/* PewPlay UI — pannelli, pulsanti e icone comuni a tutti i giochi (stesso stile del sito, tema scuro).
+   Copia questo file nel gioco e caricalo PRIMA di style.css. Il pannello ha sempre la stessa forma
+   in ogni stato (menu, pausa, fine partita, online): cambia solo il contenuto. */
+:root {
+  --pp-bg: #0a0a0f;
+  --pp-panel: #14141d;
+  --pp-raised: #1c1c27;
+  --pp-raised-hover: #232331;
+  --pp-border: #252532;
+  --pp-text: #f2f2f7;
+  --pp-text-2: #a1a1b3;
+  --pp-text-3: #7a7a8e;
+  --pp-accent: #7c5cfc;
+  --pp-accent-hover: #8a6dff;
+  --pp-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.pp-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 10, 15, 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+  font-family: var(--pp-font);
+  color: var(--pp-text);
+}
+.pp-overlay.hidden { display: none; }
+
+.pp-panel {
+  width: min(360px, 100%);
+  margin: auto;
+  padding: 22px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  text-align: center;
+  background: var(--pp-panel);
+  border: 1px solid var(--pp-border);
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: pp-fade 0.15s ease-out;
+}
+@keyframes pp-fade { from { opacity: 0; } }
+
+.pp-head { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pp-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--pp-border);
+  flex: none;
+}
+.pp-eyebrow {
+  min-height: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pp-text-3);
+}
+.pp-title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; color: var(--pp-text); }
+.pp-text { font-size: 14px; line-height: 1.5; color: var(--pp-text-2); white-space: pre-line; }
+.pp-text:empty { display: none; }
+
+.pp-actions { display: flex; flex-direction: column; gap: 8px; }
+.pp-actions.hidden { display: none; }
+.pp-label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pp-text-3); }
+.pp-row { display: flex; gap: 8px; }
+.pp-row > * { flex: 1 1 0; }
+
+.pp-btn {
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-raised);
+  color: var(--pp-text);
+  font: 700 15px/1.2 var(--pp-font);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.pp-btn small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--pp-text-2); }
+.pp-btn:hover { background: var(--pp-raised-hover); border-color: color-mix(in srgb, var(--pp-accent) 45%, var(--pp-border)); }
+.pp-btn:active { transform: scale(0.97); }
+.pp-btn.primary { background: var(--pp-accent); border-color: transparent; color: #fff; }
+.pp-btn.primary small { color: rgba(255, 255, 255, 0.78); }
+.pp-btn.primary:hover { background: var(--pp-accent-hover); }
+.pp-btn.ghost { background: transparent; border-color: transparent; color: var(--pp-text-2); min-height: 44px; }
+.pp-btn.ghost:hover { color: var(--pp-text); background: var(--pp-raised); }
+.pp-btn[aria-pressed="true"] { border-color: var(--pp-accent); }
+.pp-btn.hidden { display: none; }
+
+.pp-iconbtn {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--pp-border);
+  background: rgba(20, 20, 29, 0.9);
+  color: var(--pp-text);
+  cursor: pointer;
+}
+.pp-iconbtn svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; }
+.pp-iconbtn svg rect, .pp-iconbtn svg path:first-child { stroke: none; }
+.pp-iconbtn:active { transform: scale(0.94); }
+.pp-iconbtn[aria-pressed="false"] { opacity: 0.5; }
+.pp-iconbtn[aria-pressed="false"] .wave { display: none; }
+
+.pp-btn:focus-visible, .pp-iconbtn:focus-visible { outline: 3px solid color-mix(in srgb, var(--pp-accent) 60%, transparent); outline-offset: 3px; }
+
+.pp-details { text-align: left; font-size: 13px; color: var(--pp-text-2); }
+.pp-details summary { min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--pp-text-2); cursor: pointer; }
+.pp-details ul { padding-left: 18px; display: grid; gap: 6px; line-height: 1.4; }
+.pp-details b { color: var(--pp-text); }
+
+@media (max-height: 460px) {
+  .pp-panel { padding: 14px 16px; gap: 10px; }
+  .pp-head { gap: 4px; }
+  .pp-text { font-size: 13px; line-height: 1.4; }
+  .pp-actions { gap: 6px; }
+  .pp-btn small { display: none; }
+  .pp-icon { width: 40px; height: 40px; border-radius: 11px; }
+  .pp-title { font-size: 22px; }
+  .pp-btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-panel { animation: none; } }

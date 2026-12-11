@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0f">
   <title>Air Hockey</title>
+  <link rel="stylesheet" href="ui/pewplay-ui.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,37 +13,39 @@
     <canvas id="game" aria-label="Air Hockey table"></canvas>
 
     <div class="topbar">
-      <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause">
+      <button id="btn-pause" class="pp-iconbtn" type="button" aria-label="Pause">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
       </button>
-      <button id="btn-sound" class="icon-btn" type="button" aria-label="Sound on" aria-pressed="true">
+      <button id="btn-sound" class="pp-iconbtn" type="button" aria-label="Sound on" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
 
-    <div id="overlay" class="overlay">
-      <div class="panel">
-        <div class="puck-logo" aria-hidden="true"></div>
-        <h1 id="ov-title">Air Hockey</h1>
-        <p id="ov-text">Slide your mallet, bank the puck off the rails and score. First to 7 wins.</p>
+    <div id="overlay" class="pp-overlay">
+      <div class="pp-panel" role="dialog" aria-labelledby="ov-name">
+        <div class="pp-head">
+          <svg class="pp-icon" viewBox="0 0 52 52" aria-hidden="true"><rect width="52" height="52" rx="14" fill="#eef0f6"/><rect x="25" y="6" width="2" height="40" fill="#7c5cfc"/><circle cx="15" cy="26" r="8" fill="#14a39a"/><circle cx="15" cy="26" r="3.5" fill="#9fe6df"/><circle cx="38" cy="20" r="8" fill="#ef5b3a"/><circle cx="38" cy="20" r="3.5" fill="#ffc3b3"/><circle cx="27" cy="33" r="4.5" fill="#2b2422"/></svg>
+          <div id="ov-title" class="pp-eyebrow">Main menu</div>
+          <h1 id="ov-name" class="pp-title">Air Hockey</h1>
+        </div>
+        <p id="ov-text" class="pp-text">Slide your mallet, bank the puck off the rails and score. First to 7 wins.</p>
 
-        <div id="menu" class="menu">
-          <div class="mode-card">
-            <span class="mode-name">Against the computer</span>
-            <div class="seg" role="group" aria-label="Difficulty">
-              <button class="seg-btn" type="button" data-level="0">Easy</button>
-              <button class="seg-btn" type="button" data-level="1">Normal</button>
-              <button class="seg-btn" type="button" data-level="2">Hard</button>
-            </div>
+        <div id="menu" class="pp-actions">
+          <div class="pp-label">Computer level</div>
+          <div class="pp-row" role="group" aria-label="Computer level">
+            <button class="pp-btn seg-btn" type="button" data-level="0">Easy</button>
+            <button class="pp-btn seg-btn" type="button" data-level="1">Normal</button>
+            <button class="pp-btn seg-btn" type="button" data-level="2">Hard</button>
           </div>
-          <button id="btn-duo" class="big-btn" type="button">2 players <small>Same screen, one half each</small></button>
-          <button id="btn-online" class="big-btn online" type="button">Play online <small>With a friend's code or a quick match</small></button>
-          <p id="record" class="record"></p>
+          <button id="btn-cpu" class="pp-btn primary" type="button">Play vs computer</button>
+          <button id="btn-duo" class="pp-btn" type="button">2 players <small>Same screen, one half each</small></button>
+          <button id="btn-online" class="pp-btn" type="button">Play online <small>With a friend's code or a quick match</small></button>
+          <p id="record" class="pp-text"></p>
         </div>
 
-        <div id="actions" class="actions hidden">
-          <button id="ov-primary" class="big-btn primary" type="button">Resume</button>
-          <button id="ov-secondary" class="big-btn" type="button">Main menu</button>
+        <div id="actions" class="pp-actions hidden">
+          <button id="ov-primary" class="pp-btn primary" type="button">Resume</button>
+          <button id="ov-secondary" class="pp-btn" type="button">Main menu</button>
         </div>
       </div>
     </div>

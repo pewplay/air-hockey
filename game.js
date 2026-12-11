@@ -32,6 +32,8 @@
   const menuEl = $('menu'), actionsEl = $('actions'), recordEl = $('record');
   const ovPrimary = $('ov-primary'), ovSecondary = $('ov-secondary');
   const btnPause = $('btn-pause'), btnSound = $('btn-sound');
+  const segBtns = Array.from(document.querySelectorAll('.seg-btn'));
+  function paintLevel() { segBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.level) === level))); }
 
   // ── state ─────────────────────────────────────────
   let W = 0, H = 0, dpr = 1;
@@ -471,12 +473,12 @@
     leaveOnline();
     state = 'menu';
     if (!me) newMatch();
-    ovTitle.textContent = 'Air Hockey';
+    ovTitle.textContent = 'Main menu';
     ovText.textContent = 'Slide your mallet, bank the puck off the rails and score. First to ' + WIN + ' wins.';
     menuEl.classList.remove('hidden');
     actionsEl.classList.add('hidden');
     overlay.classList.remove('hidden');
-    menuEl.querySelectorAll('.seg-btn').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.level) === level)));
+    paintLevel();
     const st = store.get('stats-' + level, { w: 0, l: 0 });
     recordEl.textContent = st.w + st.l ? LEVELS[level] + ' record: ' + st.w + ' wins · ' + st.l + ' losses' : '';
   }
@@ -555,12 +557,13 @@
   document.addEventListener('keyup', e => { keys[e.code] = false; });
 
   function press(btn, fn) { btn.addEventListener('click', e => { audio(); sfx.click(); btn.blur(); fn(e); }); }
-  menuEl.querySelectorAll('.seg-btn').forEach(b => press(b, () => startLocal('cpu', Number(b.dataset.level))));
+  segBtns.forEach(b => press(b, () => { level = Number(b.dataset.level); store.set('level', level); paintLevel(); const st = store.get('stats-' + level, { w: 0, l: 0 }); recordEl.textContent = st.w + st.l ? LEVELS[level] + ' record: ' + st.w + ' wins · ' + st.l + ' losses' : ''; }));
+  press($('btn-cpu'), () => startLocal('cpu', level));
   press($('btn-duo'), () => startLocal('duo'));
   press($('btn-online'), () => {
     if (!window.PewPlayLobby) return;
     overlay.classList.add('hidden');
-    window.PewPlayLobby.open({ game: GAME_ID, max: 2, title: 'Air Hockey online', onReady: startOnline, onCancel: openMenu });
+    window.PewPlayLobby.open({ game: GAME_ID, max: 2, title: 'Play online', gameTitle: 'Air Hockey', onReady: startOnline, onCancel: openMenu });
   });
   press(ovPrimary, () => ovActions.primary && ovActions.primary());
   press(ovSecondary, () => ovActions.secondary && ovActions.secondary());

@@ -6,6 +6,7 @@
  *     game: 'ping-pong-multiplayer',   // id del gioco (nome del repo)
  *     max: 2,                          // giocatori per partita
  *     title: 'Play online',
+ *     gameTitle: 'Ping Pong',        // facoltativo: stesso pannello del gioco
  *     onReady: room => startOnlineGame(room),   // stanza piena: si gioca
  *     onCancel: () => showMenu(),               // l'utente torna indietro
  *   });
@@ -16,32 +17,39 @@
 (function (global) {
   'use strict';
 
+  // Stesso pannello di ui/pewplay-ui.css: il gioco non cambia aspetto quando si apre l'online.
   var CSS = '' +
     '.ppl{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;' +
-    'background:rgba(8,8,14,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
-    'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#fff;padding:16px}' +
-    '.ppl-box{width:100%;max-width:360px;background:#16161f;border:1px solid rgba(255,255,255,.08);' +
-    'border-radius:18px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center}' +
-    '.ppl h2{font-size:20px;margin:0 0 4px;font-weight:700}' +
-    '.ppl p{font-size:14px;color:#a9a9bd;margin:0 0 16px;line-height:1.5}' +
-    '.ppl-btn{display:block;width:100%;min-height:48px;margin:8px 0;padding:12px 16px;border:0;border-radius:12px;' +
-    'font:600 15px/1.2 inherit;color:#fff;background:#2a2a38;cursor:pointer;transition:transform .12s,background .2s}' +
-    '.ppl-btn:hover{background:#34344a}.ppl-btn:active{transform:scale(.97)}' +
-    '.ppl-btn:focus-visible{outline:2px solid #9d86ff;outline-offset:2px}' +
-    '.ppl-btn.primary{background:#7C5CFC}.ppl-btn.primary:hover{background:#8d71ff}' +
-    '.ppl-btn.ghost{background:transparent;color:#a9a9bd}' +
-    '.ppl-btn small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:3px}' +
-    '.ppl-code{font:700 34px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:6px;margin:8px 0 6px;' +
+    'background:rgba(10,10,15,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
+    'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f2f2f7;padding:16px;overflow-y:auto}' +
+    '.ppl-box{width:min(360px,100%);margin:auto;background:#14141d;border:1px solid #252532;border-radius:20px;' +
+    'padding:22px 20px 18px;box-shadow:0 24px 60px rgba(0,0,0,.5);text-align:center;display:flex;flex-direction:column;gap:8px;' +
+    'animation:ppl-f .15s ease-out}' +
+    '@keyframes ppl-f{from{opacity:0}}' +
+    '.ppl-eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#7a7a8e;min-height:14px}' +
+    '.ppl h2{font-size:26px;margin:0;font-weight:800;letter-spacing:-.02em;line-height:1.1}' +
+    '.ppl p{font-size:14px;color:#a1a1b3;margin:0 0 6px;line-height:1.5}' +
+    '.ppl-btn{display:block;width:100%;min-height:48px;margin:0;padding:8px 16px;border:1px solid #252532;border-radius:12px;' +
+    'font:700 15px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f2f2f7;background:#1c1c27;cursor:pointer;' +
+    'transition:background .15s,border-color .15s,transform .1s}' +
+    '.ppl-btn:hover{background:#232331;border-color:rgba(124,92,252,.45)}.ppl-btn:active{transform:scale(.97)}' +
+    '.ppl-btn:focus-visible{outline:3px solid rgba(124,92,252,.6);outline-offset:3px}' +
+    '.ppl-btn.primary{background:#7C5CFC;border-color:transparent;color:#fff}.ppl-btn.primary:hover{background:#8a6dff}' +
+    '.ppl-btn.primary small{color:rgba(255,255,255,.78)}' +
+    '.ppl-btn.ghost{background:transparent;border-color:transparent;color:#a1a1b3;min-height:44px}' +
+    '.ppl-btn.ghost:hover{background:#1c1c27;color:#f2f2f7}' +
+    '.ppl-btn small{display:block;font-weight:500;font-size:12px;color:#a1a1b3;margin-top:2px}' +
+    '.ppl-code{font:800 34px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:6px;margin:6px 0;' +
     'user-select:all;-webkit-user-select:all}' +
     '.ppl-input{width:100%;min-height:52px;text-align:center;font:700 26px/1 ui-monospace,Menlo,monospace;' +
-    'letter-spacing:5px;text-transform:uppercase;background:#0e0e15;color:#fff;border:1px solid #34344a;' +
-    'border-radius:12px;margin:4px 0 8px;padding:8px}' +
+    'letter-spacing:5px;text-transform:uppercase;background:#0a0a0f;color:#f2f2f7;border:1px solid #252532;' +
+    'border-radius:12px;margin:0;padding:8px}' +
     '.ppl-input:focus{outline:2px solid #7C5CFC;border-color:transparent}' +
-    '.ppl-err{color:#ff7a8a;font-size:13px;min-height:18px;margin:4px 0}' +
-    '.ppl-spin{width:28px;height:28px;margin:6px auto 12px;border:3px solid rgba(255,255,255,.15);' +
+    '.ppl-err{color:#ff7a8a;font-size:13px;min-height:18px;margin:0}' +
+    '.ppl-spin{width:28px;height:28px;margin:6px auto 10px;border:3px solid #252532;' +
     'border-top-color:#7C5CFC;border-radius:50%;animation:ppl-r .9s linear infinite}' +
     '@keyframes ppl-r{to{transform:rotate(360deg)}}' +
-    '@media (prefers-reduced-motion:reduce){.ppl-spin{animation-duration:3s}}';
+    '@media (prefers-reduced-motion:reduce){.ppl-spin{animation-duration:3s}.ppl-box{animation:none}}';
 
   var ERRORS = {
     'not-found': 'No game found with this code.',
@@ -90,9 +98,13 @@
 
     var mp = null, room = null, closed = false, view = 'menu';
 
+    // Con opts.gameTitle il pannello resta quello del gioco: titolo del gioco grande, stato sopra in piccolo.
     function screen(title, text) {
       box.textContent = '';
-      box.appendChild(el('h2', null, title));
+      if (opts.gameTitle) {
+        box.appendChild(el('div', 'ppl-eyebrow', title));
+        box.appendChild(el('h2', null, opts.gameTitle));
+      } else box.appendChild(el('h2', null, title));
       if (text) box.appendChild(el('p', null, text));
     }
     function focusFirst() {
