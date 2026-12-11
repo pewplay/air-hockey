@@ -1,6 +1,6 @@
 # Credits and licenses
 
-**Air Hockey** is an original game by [PewPlay](https://www.pewplay.com) · play it free at **https://www.pewplay.com/./**
+**Air Hockey** is an original game by [PewPlay](https://www.pewplay.com) · play it free at **https://www.pewplay.com/air-hockey/**
 
 | What | License |
 |---|---|
@@ -13,4 +13,4 @@ Everything in this repository was made by PewPlay: no third-party code, images, 
 
 You are welcome to use, modify and share this game, also commercially. The only condition is **credit**: keep the license files and mention where it comes from, for example:
 
-> Based on "Air Hockey" by PewPlay — https://www.pewplay.com/./ · source: https://github.com/pewplay/. (MIT / CC BY 4.0)
+> Based on "Air Hockey" by PewPlay — https://www.pewplay.com/air-hockey/ · source: https://github.com/pewplay/air-hockey (MIT / CC BY 4.0)
