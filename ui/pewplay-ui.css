@@ -197,17 +197,25 @@ html, body { background: var(--pp-bg); color: var(--pp-text); }
 .pp-seg button:focus-visible { outline: 3px solid color-mix(in srgb, var(--pp-accent) 60%, transparent); outline-offset: 2px; }
 .pp-start-foot { font-size: 13px; color: var(--pp-text-3); text-align: center; min-height: 16px; }
 
-/* telefono in verticale: schede compatte con l'immagine a sinistra */
+/* telefono in verticale: niente immagini, la prima scheda a tutta larghezza e le altre due affiancate */
 @media (max-width: 560px) {
+  .pp-start { padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)); }
   .pp-start-inner { gap: 16px; }
-  .pp-start-head .pp-icon { width: 52px; height: 52px; border-radius: 14px; }
-  .pp-modes { grid-template-columns: 1fr; gap: 10px; }
-  .pp-mode { display: grid; grid-template-columns: 96px 1fr; grid-template-areas: "art title" "art text" "ctl ctl" "btn btn"; column-gap: 12px; row-gap: 6px; padding: 12px; }
-  .pp-mode-art { grid-area: art; aspect-ratio: 1; align-self: start; }
-  .pp-mode-title { grid-area: title; align-self: end; }
-  .pp-mode-text { grid-area: text; }
-  .pp-mode .pp-seg { grid-area: ctl; }
-  .pp-mode .pp-btn { grid-area: btn; }
+  .pp-start-head { gap: 12px; }
+  .pp-start-head .pp-icon { width: 48px; height: 48px; border-radius: 14px; }
+  .pp-start-title { font-size: 26px; }
+  .pp-start-lead { font-size: 13.5px; line-height: 1.4; }
+  .pp-modes { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pp-modes > .pp-mode:first-child { grid-column: 1 / -1; }
+  .pp-mode { padding: 14px; gap: 8px; border-radius: 16px; }
+  .pp-mode-art { display: none; }
+  .pp-mode-title { font-size: 16px; }
+  .pp-mode-text { font-size: 12.5px; line-height: 1.4; }
+  .pp-mode .pp-btn { min-height: 46px; }
+  .pp-seg button { min-height: 40px; }
+}
+@media (max-width: 300px) {
+  .pp-modes { grid-template-columns: 1fr; }
 }
 /* schermi bassi (telefono in orizzontale): niente immagini, tutto su una schermata */
 @media (max-height: 520px) and (min-width: 561px) {

@@ -152,7 +152,9 @@
     if (puck.y > TH - PR && !mouth) { puck.y = TH - PR; puck.vy = -Math.abs(puck.vy) * 0.92; sfx.wall(); }
     if (puck.y < -PR) return 0;
     if (puck.y > TH + PR) return 1;
-    hitPaddle(me, 0); hitPaddle(op, 1);
+    hitPaddle(me, 0);
+    // online: i colpi della mazza dell'ospite li decide l'ospite (evento 'hit'), così non passa attraverso il disco
+    if (mode !== 'online') hitPaddle(op, 1);
     return -1;
   }
   function scored(who) {
@@ -340,9 +342,18 @@
 
     if (mode === 'online' && !net.host) { guestUpdate(dt); return; }
     if (mode === 'online' && state === 'over') { hostSend(dt); return; }
+    if (mode === 'online' && net.pending !== null) {
+      // gol nella porta dell'ospite in attesa: un suo colpo appena arrivato può ancora salvarlo
+      net.pending -= dt;
+      movePaddle(me, dt, true); movePaddle(op, dt, false);
+      if (net.pending <= 0) { net.pending = null; scored(0); }
+      hostSend(dt);
+      return;
+    }
     const sub = 4;
     for (let i = 0; i < sub; i++) {
       const who = step(dt / sub);
+      if (who === 0 && mode === 'online') { net.pending = 0.25; puck.vx = 0; puck.vy = 0; break; }
       if (who >= 0) { scored(who); break; }
       if (state === 'over') break;
     }
@@ -362,6 +373,7 @@
       last: null, recvAt: 0,
       view: { puck: { x: TW / 2, y: TH / 2 }, op: { x: TW / 2, y: 110 }, score: [0, 0], serve: true },
       prevVy: 0, prevScore: [0, 0], ended: false,
+      pending: null, local: null, lastHit: 0,
     };
     if (net.host) r.markPlaying();
     r.on('players-data', all => {
@@ -377,7 +389,17 @@
       if (!net) return;
       if (e.type === 'again' && net.host) {
         net.again.add(e.from);
-        if (net.again.size >= 2) { net.again.clear(); newMatch(); net.overSent = false; state = 'playing'; hideOverlay(); }
+        if (net.again.size >= 2) { net.again.clear(); newMatch(); net.pending = null; net.overSent = false; state = 'playing'; hideOverlay(); }
+      }
+      // colpo dell'ospite (già nelle coordinate dell'host): l'host lo applica al disco
+      if (e.type === 'hit' && net.host && !e.mine && e.d && state !== 'over' && serveT <= 0) {
+        const d = e.d;
+        if ([d.x, d.y, d.vx, d.vy].every(Number.isFinite) && Math.hypot(puck.x - d.x, puck.y - d.y) < 260) {
+          puck.x = clamp(d.x, PR, TW - PR); puck.y = clamp(d.y, PR, TH / 2 + PR);
+          puck.vx = d.vx; puck.vy = d.vy;
+          net.pending = null;
+          sfx.hit(Math.hypot(d.vx, d.vy));
+        }
       }
     });
     r.on('player-left', () => leftAlone('Your rival left the match.'));
@@ -403,12 +425,13 @@
     net.last = s; net.recvAt = performance.now();
     const sc = [s.s[1], s.s[0]];               // flip: my score first
     if (sc[0] !== net.prevScore[0] || sc[1] !== net.prevScore[1]) {
-      const mine = sc[0] > net.prevScore[0];
-      flash = 1; shake = 8; sfx.goal(mine);
+      const restart = sc[0] + sc[1] < net.prevScore[0] + net.prevScore[1];   // rivincita: punteggio azzerato
+      if (!restart) { flash = 1; shake = 8; sfx.goal(sc[0] > net.prevScore[0]); }
       net.prevScore = sc;
+      net.local = null;
     }
     const vy = -s.p[3];
-    if (Math.sign(vy) !== Math.sign(net.prevVy) && Math.abs(vy) > 120) sfx.hit(Math.hypot(s.p[2], s.p[3]));
+    if (Math.sign(vy) !== Math.sign(net.prevVy) && Math.abs(vy) > 120 && performance.now() - net.lastHit > 250) sfx.hit(Math.hypot(s.p[2], s.p[3]));
     net.prevVy = vy;
     net.view.score = sc;
     net.view.serve = !!s.sv;
@@ -424,12 +447,44 @@
     }
     const s = net.last;
     if (!s) return;
-    const age = Math.min(0.25, (performance.now() - net.recvAt) / 1000);
+    const v = net.view;
+    const k = Math.min(1, dt * 18);
+    const now = performance.now();
+    // dove l'host dice che è il disco (estrapolato), nelle mie coordinate
+    const age = Math.min(0.25, (now - net.recvAt) / 1000);
     let px = TW - (s.p[0] + s.p[2] * age), py = TH - (s.p[1] + s.p[3] * age);
     px = clamp(px, PR, TW - PR);
-    const k = Math.min(1, dt * 18);
-    const v = net.view;
-    if (Math.hypot(px - v.puck.x, py - v.puck.y) > 160) { v.puck.x = px; v.puck.y = py; }
+    // il mio colpo: lo calcolo qui, lo mostro subito e lo mando all'host
+    if (state === 'playing' && !s.sv && now - net.lastHit > 140) {
+      const cur = net.local || { x: v.puck.x, y: v.puck.y, vx: -s.p[2], vy: -s.p[3] };
+      const dx = cur.x - me.x, dy = cur.y - me.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < PR + MR) {
+        const nx = dx / d, ny = dy / d;
+        const rel = (cur.vx - me.vx) * nx + (cur.vy - me.vy) * ny;
+        if (rel < 0) {
+          let vx = cur.vx - 1.9 * rel * nx, vy = cur.vy - 1.9 * rel * ny;
+          const sp = Math.hypot(vx, vy);
+          if (sp > 1500) { vx *= 1500 / sp; vy *= 1500 / sp; }
+          const x = me.x + nx * (PR + MR), y = me.y + ny * (PR + MR);
+          net.local = { x, y, vx, vy, t: 0 };
+          net.lastHit = now;
+          sfx.hit(Math.hypot(vx, vy));
+          spark(x, y, COL.p1, 6);
+          room.send('hit', { x: R(TW - x), y: R(TH - y), vx: R(-vx), vy: R(-vy) }).catch(() => {});
+        }
+      }
+    }
+    if (net.local) {
+      // previsione locale finché l'host non conferma il colpo
+      const L = net.local;
+      L.t += dt;
+      L.x += L.vx * dt; L.y += L.vy * dt;
+      if (L.x < PR) { L.x = PR; L.vx = Math.abs(L.vx) * 0.92; }
+      if (L.x > TW - PR) { L.x = TW - PR; L.vx = -Math.abs(L.vx) * 0.92; }
+      const confirmed = L.t > 0.08 && Math.sign(-s.p[3]) === Math.sign(L.vy) && Math.hypot(px - L.x, py - L.y) < 90;
+      if (confirmed || L.t > 0.4) net.local = null;
+      v.puck.x = L.x; v.puck.y = L.y;
+    } else if (Math.hypot(px - v.puck.x, py - v.puck.y) > 160) { v.puck.x = px; v.puck.y = py; }
     else { v.puck.x += (px - v.puck.x) * k; v.puck.y += (py - v.puck.y) * k; }
     v.op.x += ((TW - s.h[0]) - v.op.x) * k;
     v.op.y += ((TH - s.h[1]) - v.op.y) * k;
