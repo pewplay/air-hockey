@@ -1,147 +1,141 @@
-/* ── RESET ─────────────────────────────────────── */
+/* Air Hockey by PewPlay — walnut arcade table */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #1b1512;
+  --wood: #4a3328;
+  --cream: #f4ecdf;
+  --teal: #14a39a;
+  --tomato: #ef5b3a;
+  --ink: #fff7ec;
+  --muted: #c9b8a6;
+  --accent: #7c5cfc;
+}
 
 html, body {
   width: 100%;
   height: 100%;
-  height: 100dvh; /* telefoni: altezza reale senza la barra del browser */
+  height: 100dvh;
   overflow: hidden;
-  background: var(--bg, #0b0d17);
-  color: #fff;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
-  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-#game-container { position: relative; width: 100%; height: 100%; overflow: hidden; }
+#app { position: relative; width: 100%; height: 100%; }
 #game { display: block; width: 100%; height: 100%; touch-action: none; }
 
-/* ── PULSANTI IN ALTO (pausa, audio) ───────────── */
 .topbar {
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
   right: max(8px, env(safe-area-inset-right));
   display: flex;
   gap: 8px;
-  z-index: 6;
+  z-index: 4;
 }
 .icon-btn {
   width: 44px;
   height: 44px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--icon-bg, rgba(255, 255, 255, 0.12));
-  color: var(--icon-fg, #fff);
+  border-radius: 50%;
+  border: 2px solid rgba(255,247,236,.18);
+  background: rgba(74,51,40,.85);
+  color: var(--ink);
   display: grid;
   place-items: center;
   cursor: pointer;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  transition: background 0.15s, transform 0.1s;
 }
-.icon-btn:hover { filter: brightness(1.15); }
-.icon-btn:active { transform: scale(0.92); }
-.icon-btn svg { width: 22px; height: 22px; }
+.icon-btn svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; }
+.icon-btn svg rect, .icon-btn svg path:first-child { stroke: none; }
+.icon-btn:active { transform: scale(.92); }
+.icon-btn[aria-pressed="false"] { opacity: .5; }
+.icon-btn[aria-pressed="false"] .wave { display: none; }
+.icon-btn:focus-visible, .big-btn:focus-visible, .seg-btn:focus-visible { outline: 3px solid #ffd9a0; outline-offset: 2px; }
 
-/* ── SCHERMATE ─────────────────────────────────── */
 .overlay {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(5, 6, 14, 0.62);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition: opacity 0.25s;
-  overflow: hidden;
+  background: rgba(20,14,11,.7);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  overflow-y: auto;
 }
-.overlay.hidden { opacity: 0; pointer-events: none; }
+.overlay.hidden { display: none; }
 
-.overlay-content {
-  width: min(440px, 100%);
-  max-height: 100%;
+.panel {
+  width: min(100%, 380px);
+  margin: auto;
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  background: #2a201b;
+  border: 3px solid var(--wood);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.04) inset, 0 24px 60px rgba(0,0,0,.5);
   text-align: center;
-  padding: clamp(18px, 4vmin, 32px);
-  border-radius: 22px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+.puck-logo {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #9fe6df 0 30%, var(--teal) 31% 62%, #0d6f69 63%);
+  box-shadow: 18px 10px 0 -16px var(--tomato), 0 6px 0 rgba(0,0,0,.25);
+}
+h1 { font-size: clamp(28px, 7vw, 38px); font-weight: 900; letter-spacing: -.01em; }
+#ov-text { color: var(--muted); margin: 6px 0 16px; line-height: 1.4; white-space: pre-line; }
+
+.menu, .actions { display: flex; flex-direction: column; gap: 10px; }
+.menu.hidden, .actions.hidden { display: none; }
+
+.mode-card {
+  background: #3a2b23;
+  border-radius: 18px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: clamp(8px, 1.8vmin, 14px);
+  gap: 8px;
 }
-.overlay-content h1 {
-  font-size: clamp(26px, 6vmin, 40px);
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  line-height: 1.1;
-  background: linear-gradient(90deg, #fff, var(--accent, #9d8cff));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.mode-name { font-weight: 800; font-size: 15px; }
+.seg { display: flex; gap: 6px; }
+.seg-btn, .big-btn {
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  border: 0;
+  transition: transform .1s, background .15s;
 }
-.overlay-content p {
-  font-size: clamp(13px, 2.2vmin, 15px);
-  color: rgba(255, 255, 255, 0.78);
-  line-height: 1.55;
-  white-space: pre-line;
-}
-
-.choice { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-.choice-label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: rgba(255, 255, 255, 0.55); font-weight: 700; }
-.seg { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.seg button {
+.seg-btn {
+  flex: 1;
   min-height: 44px;
-  min-width: 44px;
-  padding: 0 14px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.85);
-  font: 600 14px inherit;
-  font-family: inherit;
-  cursor: pointer;
-}
-.seg button.on { background: var(--accent, #7c5cfc); border-color: transparent; color: #fff; }
-
-#overlay-choices { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-#overlay-choices:empty { display: none; }
-#overlay-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 4px; }
-
-.btn {
-  min-height: 46px;
-  padding: 0 22px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  font-size: 15px;
+  background: #4c392f;
   font-weight: 700;
-  font-family: inherit;
-  cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.2s, background 0.2s;
 }
-.btn:hover { background: rgba(255, 255, 255, 0.16); }
-.btn.primary {
-  min-width: 150px;
-  background: var(--accent, #7c5cfc);
-  border-color: transparent;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+.seg-btn:hover { background: #5a4337; }
+.seg-btn[data-level="0"] { box-shadow: inset 0 -3px 0 #6fcf97; }
+.seg-btn[data-level="1"] { box-shadow: inset 0 -3px 0 #f2b84b; }
+.seg-btn[data-level="2"] { box-shadow: inset 0 -3px 0 var(--tomato); }
+.big-btn {
+  min-height: 52px;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: #3a2b23;
+  font-weight: 800;
+  font-size: 16px;
 }
-.btn.primary:hover { transform: translateY(-2px); filter: brightness(1.08); }
-.btn:active { transform: scale(0.96); }
-.btn:focus-visible, .seg button:focus-visible, .icon-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-
-@media (max-height: 420px) {
-  .overlay-content { padding: 14px 18px; gap: 6px; }
-  .overlay-content h1 { font-size: 24px; }
-  .overlay-content p { font-size: 12px; line-height: 1.4; }
-  .btn { min-height: 44px; }
-}
+.big-btn small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.big-btn:hover { background: #46352b; }
+.big-btn:active, .seg-btn:active { transform: scale(.97); }
+.big-btn.online { background: var(--accent); }
+.big-btn.online small { color: #e4dcff; }
+.big-btn.online:hover { background: #8a6dff; }
+.big-btn.primary { background: var(--teal); }
+.big-btn.primary:hover { background: #18b5ab; }
+.record { color: var(--muted); font-size: 13px; min-height: 16px; }

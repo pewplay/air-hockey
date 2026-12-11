@@ -1,21 +1,25 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Air Hockey",
-  "description": "Slide your paddle, bounce the puck off the walls and score seven goals first against the computer or a friend. Free air hockey in your browser.",
-  "about": "Air Hockey brings the arcade table classic to your screen with smooth physics and neon style. Each player guards a goal at one end of the table and controls a round paddle in their own half. Hit the puck hard, bank it off the side walls and slide it past your opponent's paddle into the goal. The first player to score seven goals wins the match.\n\nAgainst the computer you can choose Easy, Normal or Hard: the stronger opponents move faster, read the puck better and defend their goal more tightly. In 2 Players mode two people share the same phone or tablet, each controlling the paddle in their half of the table with a finger at the same time.\n\nThe table turns to fit any screen, upright on phones and sideways on wide displays.",
-  "howToPlay": "Move your paddle with the mouse or your finger; it follows your pointer but cannot cross the center line. Hit the puck into the goal at the far end and protect your own goal. The faster your paddle moves when it hits the puck, the faster the puck flies. First to seven goals wins.",
+  "description": "Slide your mallet and smash the puck past your rival on a classic walnut table. Play the computer, a friend on one screen, or online.",
+  "about": "Air Hockey brings the arcade table to your browser: a cream air-cushion surface, a polished walnut frame and a heavy puck that glides, banks off the rails and slams into the goal. Each player guards one end and moves a mallet inside their own half. Hit the puck hard, angle it off the side walls and slide it past the other mallet. The first to seven goals wins.\n\nAgainst the computer you choose Easy, Normal or Hard: stronger opponents move faster, read the puck better and close down their goal. In 2 players mode two people share one phone, tablet or keyboard, each controlling the mallet in their half, with full multi-touch.\n\nPlay online to face a friend with a six-letter match code, or pick Quick match to meet another player. The table turns so your mallet is always at your end, and there is no chat — just hockey. On wide screens the table lies sideways; on phones it stands upright.",
+  "howToPlay": "Move your mallet with the mouse, your finger or the keys and hit the puck into the goal at the far end. You can only move in your own half. Bank shots off the side rails to get around the other mallet. After a goal the puck is served on the side of the player who conceded. First to 7 goals wins.",
   "controls": [
     {
-      "input": "Mouse / Touch",
-      "action": "Move your paddle"
+      "input": "Mouse / touch",
+      "action": "Move your mallet"
     },
     {
-      "input": "Arrow keys / WASD",
-      "action": "Move your paddle with the keyboard"
+      "input": "Arrow keys",
+      "action": "Move your mallet (left or bottom player)"
+    },
+    {
+      "input": "W A S D",
+      "action": "Move the second mallet in 2 players mode"
     },
     {
       "input": "Two fingers",
-      "action": "2 Players: each player controls the paddle in their half"
+      "action": "2 players on one touch screen, one finger per half"
     },
     {
       "input": "Esc / P",
@@ -23,23 +27,27 @@
     }
   ],
   "tips": [
-    "Stay between the puck and your goal when you are defending.",
-    "Bank shots off the side walls are hard for the computer to read.",
-    "Hit the puck while moving your paddle forward for a much faster shot.",
-    "Do not chase the puck too far up: a quick counterattack can catch you out of position."
+    "Aim for the side rails: a bank shot comes in at an angle that is much harder to block.",
+    "Stay between the puck and your goal when you are not attacking.",
+    "Hit the puck while your mallet is moving: the faster the mallet, the faster the shot.",
+    "Do not chase the puck deep into the corners — you leave your goal wide open."
   ],
   "faq": [
     {
       "question": "Is Air Hockey free to play?",
-      "answer": "Yes. Air Hockey is free and runs in your browser, with no download or sign-up."
+      "answer": "Yes. Air Hockey is completely free and runs in your browser, with no download or sign-up."
     },
     {
-      "question": "Can I play Air Hockey on a phone or tablet?",
-      "answer": "Yes. Drag your finger to move the paddle. On a tablet two people can play at the same time, one on each half of the table."
+      "question": "Can I play Air Hockey online?",
+      "answer": "Yes. Choose Play online, then create a match and share the code with a friend, join with a friend's code, or pick Quick match to play someone else who is waiting. There is no chat."
     },
     {
-      "question": "Can two people play together?",
-      "answer": "Yes. Choose 2 Players in the menu on a touch screen: each player drags a finger in their own half of the table to control their paddle."
+      "question": "Can two people play on the same device?",
+      "answer": "Yes. In 2 players mode each player controls the mallet in their own half: two fingers on a touch screen, or arrow keys and W A S D on a keyboard."
+    },
+    {
+      "question": "Does it work on phones?",
+      "answer": "Yes. On a phone held upright the table stands vertically, and on wide screens it turns sideways so it always fills the space."
     }
   ],
   "category": "Sports",
@@ -48,7 +56,8 @@
     "hockey",
     "two player",
     "arcade",
-    "sports"
+    "sports",
+    "multiplayer"
   ],
   "author": "PewPlay",
   "playMode": "Both",
