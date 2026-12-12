@@ -168,16 +168,63 @@
   }
 
   // ── view ──────────────────────────────────────────
+  // margini dal bordo dello schermo: il tavolo (cornice compresa) sta ad almeno 16 px dai lati e dal fondo;
+  // la barra in alto (punteggi a sinistra, pausa/audio a destra) a 24 px dai lati e 16 px dall'alto, lontana
+  // dagli angoli arrotondati del telefono. In più la zona sicura (notch, barra dei gesti).
+  const EDGE = 16, HEAD_X = 24, HEAD_Y = 16, BTN_W = 96, BTN_H = 44;
+  let SAFE = { t: 0, r: 0, b: 0, l: 0 };
+  function readSafe() {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(d);
+    const cs = getComputedStyle(d);
+    SAFE = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+    d.remove();
+  }
+  // righe della barra in alto (le stesse per tutta la partita, così il tavolo non si sposta)
+  function hudLines() {
+    const nm = names();
+    const ping = mode === 'online' ? 'Ping 999 ms · direct' : '';
+    ctx.font = '800 15px system-ui, sans-serif';
+    const a = ctx.measureText(nm[0] + '  0').width, b = ctx.measureText(nm[1] + '  0').width;
+    ctx.font = '700 12px system-ui, sans-serif';
+    return { a, b, ping: ping ? ctx.measureText(ping).width : 0 };
+  }
+  let layoutKey = '';
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    const rot = W > H * 1.05;
-    const pad = 22;                 // wooden frame
-    const top = rot ? 12 : 58;
+    readSafe();
+    layoutKey = '';
+    layout();
+  }
+  // sceglie dove mettere il tavolo: sotto la barra in alto, oppure (in orizzontale) a tutta altezza con
+  // punteggi e pulsanti nello spazio libero ai lati. Tiene la disposizione col tavolo più grande.
+  function layout() {
+    const key = W + 'x' + H + '|' + mode + '|' + level;
+    if (key === layoutKey) return;
+    layoutKey = key;
+    const S = SAFE, rot = W > H * 1.05;
+    const pad = 22;                 // cornice del tavolo
     const w = (rot ? TH : TW) + pad * 2, h = (rot ? TW : TH) + pad * 2;
-    const s = Math.min((W - 16) / w, (H - top - 12) / h);
-    view = { s, rot, x: (W - (rot ? TH : TW) * s) / 2, y: top + (H - top - 12 - h * s) / 2 + pad * s };
+    const L = hudLines();
+    const fit = (x0, y0, x1, y1) => {
+      const s = Math.min((x1 - x0) / w, (y1 - y0) / h);
+      return { s, rot, x: x0 + (x1 - x0 - w * s) / 2 + pad * s, y: y0 + (y1 - y0 - h * s) / 2 + pad * s, side: false };
+    };
+    const bottom = H - S.b - EDGE, left = S.l + EDGE, right = W - S.r - EDGE;
+    // A: barra in alto riservata (una riga di nomi + eventuale ping sotto)
+    const headH = HEAD_Y + BTN_H + 8;
+    let best = fit(left, S.t + headH, right, bottom);
+    if (rot) {
+      // B: tavolo a tutta altezza, nomi (in colonna) a sinistra, pulsanti a destra, ping sotto i pulsanti
+      const sideL = S.l + HEAD_X + Math.max(L.a, L.b) + 14, sideR = S.r + HEAD_X + Math.max(BTN_W, L.ping) + 14;
+      const side = Math.max(sideL, sideR);
+      const b = fit(side, S.t + EDGE, W - side, bottom);
+      if (b.s > best.s * 1.02) { b.side = true; best = b; }
+    }
+    view = best;
   }
   function toScreen(x, y) {
     return view.rot ? { x: view.x + (TH - y) * view.s, y: view.y + x * view.s } : { x: view.x + x * view.s, y: view.y + y * view.s };
@@ -212,6 +259,7 @@
   }
 
   function draw() {
+    layout();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
     // warm floor glow
@@ -285,25 +333,38 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(20,163,154,.16)'; ctx.fillText(String(sc[0]), a.x, a.y);
     ctx.fillStyle = 'rgba(239,91,58,.16)'; ctx.fillText(String(sc[1]), b.x, b.y);
-    // label strip
+    // barra in alto: lontana dagli angoli arrotondati (24 px dai lati, alla stessa altezza di pausa/audio)
+    const hx = SAFE.l + HEAD_X, cy = SAFE.t + HEAD_Y + BTN_H / 2;
+    const t1 = nm[0] + '  ' + sc[0];
     ctx.font = '800 15px system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    const y = view.rot ? H - 18 : 30;
-    if (view.rot) {
-      ctx.textAlign = 'left'; ctx.fillStyle = COL.p1; ctx.fillText(nm[0] + '  ' + sc[0], 16, y);
-      ctx.textAlign = 'right'; ctx.fillStyle = COL.p2; ctx.fillText(sc[1] + '  ' + nm[1], W - 16, y);
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    let pingX = hx, pingY = cy + 22, pingAlign = 'left';
+    if (view.side) {
+      // in orizzontale col tavolo a tutta altezza: un nome per riga nello spazio a sinistra
+      ctx.fillStyle = COL.p1; ctx.fillText(t1, hx, cy - 9);
+      ctx.fillStyle = COL.p2; ctx.fillText(nm[1] + '  ' + sc[1], hx, cy + 13);
+      pingX = W - SAFE.r - HEAD_X; pingY = SAFE.t + HEAD_Y + BTN_H + 16; pingAlign = 'right';
     } else {
-      ctx.textAlign = 'left'; ctx.fillStyle = COL.p1; ctx.fillText(nm[0] + '  ' + sc[0], 16, y);
-      ctx.textAlign = 'left'; ctx.fillStyle = COL.p2;
-      ctx.fillText(sc[1] + '  ' + nm[1], 16 + ctx.measureText(nm[0] + '  ' + sc[0]).width + 26, y);
+      const w1 = ctx.measureText(t1).width, end = W - SAFE.r - HEAD_X - BTN_W - 12;
+      let two = sc[1] + '  ' + nm[1];
+      // riga troppo lunga (telefono stretto): accorciata invece di finire sotto i pulsanti
+      if (hx + w1 + 22 + ctx.measureText(two).width > end) two = sc[1] + '  ' + (mode === 'cpu' ? 'CPU' : nm[1]);
+      ctx.fillStyle = COL.p1; ctx.fillText(t1, hx, cy - (mode === 'online' ? 7 : 0));
+      ctx.fillStyle = COL.p2; ctx.fillText(two, hx + w1 + 22, cy - (mode === 'online' ? 7 : 0));
+      pingY = cy + 13;
+      const room = end - (hx + w1 + 22 + ctx.measureText(two).width);
+      if (mode !== 'online' && room > 120) {
+        ctx.textAlign = 'left'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
+        ctx.fillText('FIRST TO ' + WIN, hx + w1 + 22 + ctx.measureText(two).width + 22, cy);
+      }
     }
-    ctx.textAlign = 'center'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
+    ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = pingAlign;
     if (mode === 'online' && net && net.rtt) {
       // ritardo di rete: verde fino a 100 ms, giallo fino a 200, rosso oltre
       const ms = Math.round(net.rtt);
       ctx.fillStyle = ms <= 100 ? '#22a06b' : ms <= 200 ? '#d39b00' : '#e5484d';
-      ctx.fillText('Ping ' + ms + ' ms' + (net.direct ? ' · direct' : ''), W / 2, view.rot ? H - 18 : 30);
-    } else if (W >= 600 && !view.rot) ctx.fillText('FIRST TO ' + WIN, W / 2, 30);
+      ctx.fillText('Ping ' + ms + ' ms' + (net.direct ? ' · direct' : ''), pingX, pingY);
+    }
   }
 
   function spark(x, y, c, n) {
