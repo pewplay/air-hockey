@@ -1,6 +1,9 @@
 // Air Hockey — PewPlay
 // Table 500×800 (turned sideways on wide screens). Against the computer,
 // two players on one screen (multi-touch) or online with the PewPlay module.
+// Online in tempo reale (regola 4a): multiplayer/pewplay-net.js per n+t, età vera dei messaggi,
+// invio 60/s diretto / 30/s via Firebase, ping e sonde; la mazza segue il puntatore nello
+// stesso fotogramma, il disco dell'ospite è previsto in locale con la stessa fisica.
 // Plain script (no modules): works by opening index.html directly.
 (function () {
   'use strict';
@@ -9,8 +12,8 @@
   const TW = 500, TH = 800, GOAL = 170, PR = 22, MR = 36, WIN = 7;
   const LEVELS = ['Easy', 'Normal', 'Hard'];
   const AI_SPEED = [520, 820, 1150];
-  const NET_HZ = 30;            // aggiornamenti al secondo via Firebase (stato dell'host e mazza dell'ospite)
-  const NET_HZ_DIRECT = 60;     // con il collegamento diretto tra i due giocatori
+  const STEP = 1 / 120;         // fisica a passo fisso (120 passi/s con accumulatore)
+  const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const COL = {
     bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', dot: 'rgba(60,60,110,.10)',
@@ -58,7 +61,8 @@
   let time = 0, shake = 0, sparks = [];
   let ovActions = {};
   // online
-  let room = null, net = null;
+  let room = null, net = null, link = null;   // link = PewPlayNet (multiplayer/pewplay-net.js)
+  let ptr = { x: 0, y: 0 };                   // ultimo puntatore (per la sonda meScreen)
 
   // ── sound ─────────────────────────────────────────
   let actx = null;
@@ -98,19 +102,26 @@
     serveT = 0.8;
   }
   function newMatch() {
-    me = { x: TW / 2, y: TH - 110, vx: 0, vy: 0, tx: TW / 2, ty: TH - 110 };
-    op = { x: TW / 2, y: 110, vx: 0, vy: 0, tx: TW / 2, ty: 110 };
+    me = { x: TW / 2, y: TH - 150, vx: 0, vy: 0, tx: TW / 2, ty: TH - 150 };
+    op = { x: TW / 2, y: 150, vx: 0, vy: 0, tx: TW / 2, ty: 150 };
     score = [0, 0]; flash = 0; touches = new Map(); sparks = [];
     resetPuck(Math.random() < 0.5 ? 0 : 1);
   }
 
   // ── physics ───────────────────────────────────────
-  function movePaddle(p, dt, bottom) {
+  // Regola 4a: il proprio pezzo va SUBITO dove sta il puntatore, nello stesso fotogramma in cui
+  // si disegna. Niente inseguimenti (vietato x += (tx - x) * dt * 30: a 60 fps fa metà strada
+  // per fotogramma = ritardo anche offline). La velocità serve solo per i colpi e per
+  // l'estrapolazione dell'avversario, ed è limitata senza far restare indietro il pezzo.
+  function snapMallet(p, dt, bottom) {
     const minY = bottom ? TH / 2 + MR : MR, maxY = bottom ? TH - MR : TH / 2 - MR;
-    const tx = clamp(p.tx, MR, TW - MR), ty = clamp(p.ty, minY, maxY);
-    const k = Math.min(1, dt * 30);
-    const nx = p.x + (tx - p.x) * k, ny = p.y + (ty - p.y) * k;
-    p.vx = (nx - p.x) / dt; p.vy = (ny - p.y) / dt;
+    const nx = clamp(p.tx, MR, TW - MR), ny = clamp(p.ty, minY, maxY);
+    // velocità ammorbidita (media con la precedente): serve per colpi ed estrapolazione,
+    // senza i picchi degli eventi del puntatore a raffica; la posizione resta immediata
+    if (dt > 0) {
+      p.vx += (clamp((nx - p.x) / dt, -2600, 2600) - p.vx) * 0.5;
+      p.vy += (clamp((ny - p.y) / dt, -2600, 2600) - p.vy) * 0.5;
+    }
     p.x = nx; p.y = ny;
   }
   function hitPaddle(p, who) {
@@ -136,13 +147,12 @@
       ty = puck.y - (puck.y > op.y ? 0 : 50);
     } else { tx = TW / 2 + (puck.x - TW / 2) * 0.45; ty = 90; }
     if (level === 0) tx += Math.sin(time * 2) * 40;
+    // l'AI si muove a velocità limitata (livello): il bersaglio avanza al massimo sp*dt
     const dx = tx - op.x, dy = ty - op.y, d = Math.hypot(dx, dy), m = Math.min(d, sp * dt);
-    op.tx = op.x + (d ? dx / d * m * 2 : 0); op.ty = op.y + (d ? dy / d * m * 2 : 0);
+    op.tx = op.x + (d ? dx / d * m : 0); op.ty = op.y + (d ? dy / d * m : 0);
   }
   // returns 0/1 when someone scores
   function step(dt) {
-    if (mode === 'cpu') ai(dt);
-    movePaddle(me, dt, true); movePaddle(op, dt, false);
     if (serveT > 0) { serveT -= dt; return -1; }
     puck.x += puck.vx * dt; puck.y += puck.vy * dt;
     const f = Math.pow(0.996, dt * 60); puck.vx *= f; puck.vy *= f;
@@ -160,7 +170,7 @@
   }
   function scored(who) {
     score[who]++;
-    flash = 1; shake = 10;
+    flash = REDUCED ? 0 : 1; shake = REDUCED ? 0 : 10;
     spark(TW / 2, who === 0 ? 0 : TH, who === 0 ? COL.p1 : COL.p2, 36);
     sfx.goal(who === 0 || mode === 'duo');
     if (score[who] >= WIN) return finish(who);
@@ -245,10 +255,16 @@
   }
   function disc(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 
-  function mallet(p, outer, inner) {
+  // anello pieno per il giocatore in basso, a tratti per quello in alto: si distinguono
+  // anche senza affidarsi solo al colore
+  function mallet(p, outer, inner, dashed) {
     disc(p.x + 4, p.y + 6, MR, 'rgba(20,20,40,.18)');
     disc(p.x, p.y, MR, outer);
     disc(p.x, p.y, MR * 0.78, shade(outer));
+    ctx.strokeStyle = inner; ctx.lineWidth = 4;
+    ctx.setLineDash(dashed ? [9, 7] : []);
+    ctx.beginPath(); ctx.arc(p.x, p.y, MR * 0.64, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
     disc(p.x, p.y, MR * 0.46, inner);
     disc(p.x - MR * 0.12, p.y - MR * 0.14, MR * 0.16, 'rgba(255,255,255,.55)');
   }
@@ -304,14 +320,14 @@
       // puck
       const pk = net && !net.host ? net.view.puck : puck;
       const serving = net && !net.host ? net.view.serve : serveT > 0;
-      if (!serving || Math.sin(time * 18) > -0.3) {
+      if (!serving || REDUCED || Math.sin(time * 18) > -0.3) {
         disc(pk.x + 3, pk.y + 4, PR, 'rgba(20,20,40,.2)');
         disc(pk.x, pk.y, PR, COL.puck);
         ctx.strokeStyle = COL.puckRing; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(pk.x, pk.y, PR * 0.62, 0, Math.PI * 2); ctx.stroke();
       }
-      mallet(me, COL.p1, COL.p1in);
-      mallet(net && !net.host ? net.view.op : op, COL.p2, COL.p2in);
+      mallet(me, COL.p1, COL.p1in, false);
+      mallet(net && !net.host ? net.view.op : op, COL.p2, COL.p2in, true);
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -368,6 +384,7 @@
   }
 
   function spark(x, y, c, n) {
+    if (REDUCED) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 260;
       sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 2 + Math.random() * 3, c, life: 0.5, max: 0.5 });
@@ -375,12 +392,25 @@
   }
 
   // ── loop ──────────────────────────────────────────
-  let last = performance.now();
+  // Comandi applicati una volta per fotogramma (mazza subito sul puntatore), fisica a
+  // passo fisso con accumulatore, invio di rete col ritmo di pewplay-net.js (non legato agli fps).
+  let last = performance.now(), acc = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     time += dt;
-    if (state === 'playing' || (mode === 'online' && net && state !== 'menu')) update(dt);
+    if (state === 'playing' || (mode === 'online' && net && state !== 'menu')) {
+      applyControls(dt);
+      acc += dt;
+      let n = 0;
+      while (acc >= STEP && n < 8) { physics(STEP); acc -= STEP; n++; }
+      if (n >= 8) acc = 0;
+    } else acc = 0;
+    if (link) {
+      link.frame(dt);
+      const st = link.stats();
+      if (net) { net.rtt = st.rtt; net.direct = st.direct; }
+    }
     if (mode === 'online' && net) watchdog();
     for (const q of sparks) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.96; q.vy *= 0.96; }
     sparks = sparks.filter(q => q.life > 0);
@@ -397,127 +427,126 @@
     return view.rot ? [dy, -dx] : [dx, dy];
   }
 
-  function update(dt) {
+  const KEY_SPEED = 1600;
+  // Comandi, una volta per fotogramma: la mazza è sul puntatore (o sul tasto) subito,
+  // prima della fisica e del disegno dello stesso fotogramma.
+  function applyControls(dt) {
     // keyboard: bottom/left player on arrows (and WASD when alone), top/right player on WASD in 2-player mode
     const k1 = keyDir('ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight') || (mode !== 'duo' ? keyDir('KeyW', 'KeyS', 'KeyA', 'KeyD') : null);
-    if (k1) { me.tx = me.x + k1[0] * 34; me.ty = me.y + k1[1] * 34; }
+    if (k1) { me.tx = me.x + k1[0] * KEY_SPEED * dt; me.ty = me.y + k1[1] * KEY_SPEED * dt; }
     if (mode === 'duo') {
       const k2 = keyDir('KeyW', 'KeyS', 'KeyA', 'KeyD');
-      if (k2) { op.tx = op.x + k2[0] * 34; op.ty = op.y + k2[1] * 34; }
+      if (k2) { op.tx = op.x + k2[0] * KEY_SPEED * dt; op.ty = op.y + k2[1] * KEY_SPEED * dt; }
+    } else if (mode === 'cpu') ai(dt);          // l'AI si muove a velocità limitata (livello)
+    else if (net && net.host && net.peer) {
+      // mazza dell'ospite: ultima posizione ricevuta + velocità × età vera (tetto 100 ms),
+      // nessuna interpolazione a costante fissa sopra
+      const age = net.peer.age + (performance.now() - net.peer.at);
+      op.tx = clamp(link.extrapolate(net.peer.x, net.peer.vx, age, 100), MR, TW - MR);
+      op.ty = clamp(link.extrapolate(net.peer.y, net.peer.vy, age, 100), MR, TH / 2 - MR);
     }
+    snapMallet(me, dt, true);
+    snapMallet(op, dt, false);
+    if (mode === 'online' && net && !net.host && net.peer) {
+      const v = net.view;
+      const age = net.peer.age + (performance.now() - net.peer.at);
+      v.op.x = clamp(link.extrapolate(net.peer.x, net.peer.vx, age, 100), MR, TW - MR);
+      v.op.y = clamp(link.extrapolate(net.peer.y, net.peer.vy, age, 100), MR, TH / 2 - MR);
+    }
+  }
 
-    if (mode === 'online' && !net.host) { guestUpdate(dt); return; }
-    if (mode === 'online' && (state === 'over' || net.waiting)) { hostSend(dt); return; }
-    if (mode === 'online' && net.pending !== null) {
+  // Fisica a passo fisso (STEP). L'host è l'unico arbitro di disco e punteggio; l'ospite
+  // prevede il disco in locale (guestPhysics) e decide i propri colpi.
+  function physics(dt) {
+    if (mode === 'online' && net && !net.host) { guestPhysics(dt); return; }
+    if (state === 'over' || (state === 'paused' && mode !== 'online')) return;
+    if (mode === 'online' && net && net.waiting) return;
+    if (mode === 'online' && net && net.pending !== null) {
       // gol nella porta dell'ospite in attesa: un suo colpo appena arrivato può ancora salvarlo
       net.pending -= dt;
-      movePaddle(me, dt, true); movePaddle(op, dt, false);
       if (net.pending <= 0) { net.pending = null; scored(0); }
-      hostSend(dt);
       return;
     }
-    const sub = 4;
-    for (let i = 0; i < sub; i++) {
-      const who = step(dt / sub);
-      if (who === 0 && mode === 'online') { net.pending = 0.25; puck.vx = 0; puck.vy = 0; break; }
-      if (who >= 0) { scored(who); break; }
-      if (state === 'over') break;
-    }
-    if (mode === 'online') hostSend(dt);
+    const who = step(dt);
+    if (who === 0 && mode === 'online') { net.pending = 0.25; puck.vx = 0; puck.vy = 0; }
+    else if (who >= 0) scored(who);
   }
 
   // ── online ───────────────────────────────────────
-  // The host runs the physics in its own frame (host = bottom). The guest sees the
-  // table flipped, sends only its mallet and draws what the host sends (interpolated).
+  // L'host calcola disco e punteggio nelle sue coordinate (host = in basso). L'ospite vede il
+  // tavolo girato, manda la sua mazza e i suoi colpi, e prevede il disco in locale.
+  // Trasporto, numeri n, orari t, età vera, ping e sonde: multiplayer/pewplay-net.js.
   const R = v => Math.round(v * 10) / 10;
   function startOnline(r) {
     room = r;
     mode = 'online';
     newMatch();
     net = {
-      host: r.isHost, acc: 0, seq: 0, overSent: false, again: new Set(),
-      last: null, recvAt: 0,
-      view: { puck: { x: TW / 2, y: TH / 2 }, op: { x: TW / 2, y: 110 }, score: [0, 0], serve: true },
+      host: r.isHost, againMe: false, againPeer: false,
+      last: null, peer: null, target: null,
+      view: { puck: { x: TW / 2, y: TH / 2, vx: 0, vy: 0 }, op: { x: TW / 2, y: 150 }, score: [0, 0], serve: true },
       prevVy: 0, prevScore: [0, 0], ended: false,
-      pending: null, local: null, lastHit: 0,
-      lastSeen: performance.now(), waiting: false, mineSeq: 0,
-      sentAt: {}, rtt: 0, peerSeq: 0, target: null, direct: !!r.direct,
+      pending: null, localT: null, lastHit: 0, puckInit: false,
+      waiting: false, prevState: null, resumeOver: null, rtt: 0, direct: !!r.direct,
     };
     if (net.host) r.markPlaying();
-    // dati dell'ospite (mazza + numeri per il ping): arrivano dal collegamento diretto o da Firebase
-    const onMine = d => {
-      if (!net || !net.host || !d) return;
-      if (typeof d.n === 'number') { if (d.n <= net.peerSeq) return; net.peerSeq = d.n; }   // vecchio o fuori ordine
-      if (typeof d.x === 'number' && typeof d.y === 'number') { op.tx = d.x; op.ty = d.y; heard(); }
-      if (typeof d.e === 'number') rttSample(d.e);
-    };
-    // colpo dell'ospite (già nelle coordinate dell'host): l'host lo applica al disco
-    const onHit = d => {
-      if (!net || !net.host || !d || state === 'over' || serveT > 0) return;
-      if ([d.x, d.y, d.vx, d.vy].every(Number.isFinite) && Math.hypot(puck.x - d.x, puck.y - d.y) < 260) {
-        puck.x = clamp(d.x, PR, TW - PR); puck.y = clamp(d.y, PR, TH / 2 + PR);
-        puck.vx = d.vx; puck.vy = d.vy;
-        net.pending = null;
-        sfx.hit(Math.hypot(d.vx, d.vy));
-      }
-    };
-    r.on('players-data', all => {
-      for (const uid in all) if (uid !== r.uid && all[uid]) onMine(all[uid]);
+    link = window.PewPlayNet.create(r, {
+      // host: disco, sua mazza (posizione+velocità), punteggio, servizio, fine
+      // ospite: sua mazza nelle coordinate dell'host (posizione+velocità)
+      getState: () => net.host
+        ? { p: [R(puck.x), R(puck.y), R(puck.vx), R(puck.vy)], h: [R(me.x), R(me.y), R(me.vx), R(me.vy)], s: [score[0], score[1]], sv: serveT > 0 ? 1 : 0, o: state === 'over' ? (score[0] >= WIN ? 0 : 1) : -1 }
+        : { x: R(TW - me.x), y: R(TH - me.y), vx: R(-me.vx), vy: R(-me.vy) },
+      onState: (d, age) => { heard(); if (net.host) hostState(d, age); else guestState(d, age); },
+      onEvent: (type, d, age) => {
+        heard();
+        if (type === 'hit' && net.host) onGuestHit(d, age);
+        else if (type === 'again') { net.againPeer = true; checkRematch(); }
+      },
     });
-    r.on('state', s => { if (net && !net.host && s) guestState(s); });
-    r.on('direct-message', m => {
-      if (!net || !m) return;
-      if (m.k === 's' && !net.host && m.s) guestState(m.s);
-      else if (m.k === 'm' && net.host) onMine(m.d);
-      else if (m.k === 'hit' && net.host) onHit(m.d);
-    });
-    r.on('direct', open => { if (net) net.direct = open; });
-    r.on('event', e => {
-      if (!net) return;
-      if (e.type === 'again' && net.host) {
-        net.again.add(e.from);
-        if (net.again.size >= 2) { net.again.clear(); newMatch(); net.pending = null; net.overSent = false; state = 'playing'; hideOverlay(); }
-      }
-      if (e.type === 'hit' && !e.mine) onHit(e.d);
-    });
+    // Sonde per tools/mp-test/lag-test.cjs (coordinate dell'host, uguali sui due schermi).
+    link.probe('ball', () => (net && !net.host) ? [TW - net.view.puck.x, TH - net.view.puck.y] : [puck.x, puck.y]);
+    link.probe('p0', () => (net && !net.host) ? [TW - net.view.op.x, TH - net.view.op.y] : [me.x, me.y]);
+    link.probe('p1', () => (net && !net.host) ? [TW - me.x, TH - me.y] : [op.x, op.y]);
+    link.probe('meScreen', () => { const sc = toScreen(me.x, me.y); return [sc.x, sc.y]; });
+    ptr.x = W / 2; ptr.y = H / 2;
     r.on('player-left', () => leftAlone('Your rival left the match.'));
     r.on('closed', ev => { if (ev && ev.reason !== 'left') leftAlone('The match was closed.'); });
     state = 'playing';
     hideOverlay();
   }
-  function hostSend(dt) {
-    net.acc += dt;
-    if (net.acc < 1 / (net.direct ? NET_HZ_DIRECT : NET_HZ)) return;
-    net.acc = 0;
-    net.seq++;
-    net.sentAt[net.seq % 128] = { n: net.seq, t: performance.now() };
-    const st = {
-      p: [R(puck.x), R(puck.y), R(puck.vx), R(puck.vy)],
-      h: [R(me.x), R(me.y), R(me.vx), R(me.vy)],
-      e: net.peerSeq,
-      s: [score[0], score[1]],
-      sv: serveT > 0 ? 1 : 0,
-      o: state === 'over' ? (score[0] >= WIN ? 0 : 1) : -1,
-      n: net.seq,
+  function hostState(d, age) {
+    if (!d || typeof d.x !== 'number' || typeof d.y !== 'number') return;
+    net.peer = {
+      x: clamp(d.x, MR, TW - MR), y: clamp(d.y, MR, TH / 2 - MR),
+      vx: typeof d.vx === 'number' ? clamp(d.vx, -2600, 2600) : 0,
+      vy: typeof d.vy === 'number' ? clamp(d.vy, -2600, 2600) : 0,
+      age, at: performance.now(),
     };
-    if (!room.sendDirect({ k: 's', s: st })) room.replaceState(st).catch(() => {});
-    else if (net.seq % 30 === 0) room.replaceState(st).catch(() => {});   // copia lenta su Firebase, di riserva
   }
-  function guestState(s) {
-    if (!s.p || !s.h || !s.s) return;
-    if (net.last && typeof s.n === 'number' && s.n <= net.last.n && s.n > net.last.n - 1000) return;   // vecchio o fuori ordine
-    net.last = s; net.recvAt = performance.now();
-    heard();
-    if (typeof s.e === 'number') rttSample(s.e);
-    // dove sarà il disco "adesso": stato dell'host + metà del ritardo di rete, nelle mie coordinate
-    const lead = Math.min(0.2, (net.rtt || 120) / 2000);
-    net.target = advancePuck({ x: TW - s.p[0], y: TH - s.p[1], vx: -s.p[2], vy: -s.p[3] }, s.sv ? 0 : lead);
+  // colpo dell'ospite (già nelle coordinate dell'host, deciso da lui nel fotogramma del contatto):
+  // lo applico riportando il disco avanti dell'età vera del messaggio, con la stessa fisica
+  function onGuestHit(d, age) {
+    if (!net || !net.host || !d || state === 'over' || serveT > 0) return;
+    if (![d.x, d.y, d.vx, d.vy].every(Number.isFinite)) return;
+    if (Math.hypot(puck.x - d.x, puck.y - d.y) >= 260) return;
+    const sp = Math.hypot(d.vx, d.vy), k = sp > 1500 ? 1500 / sp : 1;
+    const q = advancePuck({ x: clamp(d.x, PR, TW - PR), y: clamp(d.y, PR, TH / 2 + PR), vx: d.vx * k, vy: d.vy * k }, Math.min(age, 250) / 1000);
+    puck.x = q.x; puck.y = q.y; puck.vx = q.vx; puck.vy = q.vy;
+    net.pending = null;
+    sfx.hit(sp);
+  }
+  function guestState(s, age) {
+    if (!s || !s.p || !s.h || !s.s) return;
+    net.last = s;
+    net.peer = { x: TW - s.h[0], y: TH - s.h[1], vx: -(s.h[2] || 0), vy: -(s.h[3] || 0), age, at: performance.now() };
+    // disco dell'host portato avanti dell'età vera del messaggio, con la stessa fisica (pareti, porte, attrito)
+    net.target = advancePuck({ x: TW - s.p[0], y: TH - s.p[1], vx: -s.p[2], vy: -s.p[3] }, s.sv ? 0 : age / 1000);
     const sc = [s.s[1], s.s[0]];               // flip: my score first
     if (sc[0] !== net.prevScore[0] || sc[1] !== net.prevScore[1]) {
       const restart = sc[0] + sc[1] < net.prevScore[0] + net.prevScore[1];   // rivincita: punteggio azzerato
-      if (!restart) { flash = 1; shake = 8; sfx.goal(sc[0] > net.prevScore[0]); }
+      if (!restart) { flash = REDUCED ? 0 : 1; shake = REDUCED ? 0 : 8; sfx.goal(sc[0] > net.prevScore[0]); }
       net.prevScore = sc;
-      net.local = null;
+      net.localT = null;
     }
     const vy = -s.p[3];
     if (Math.sign(vy) !== Math.sign(net.prevVy) && Math.abs(vy) > 120 && performance.now() - net.lastHit > 250) sfx.hit(Math.hypot(s.p[2], s.p[3]));
@@ -525,105 +554,119 @@
     net.view.score = sc;
     net.view.serve = !!s.sv;
     if (s.o >= 0 && !net.ended) { net.ended = true; finish(s.o === 1 ? 0 : 1); }
-    if (s.o < 0 && net.ended) { net.ended = false; state = 'playing'; hideOverlay(); }
+    if (s.o < 0 && net.ended) {
+      net.ended = false; net.againMe = false; net.againPeer = false;
+      state = 'playing'; hideOverlay();
+    }
   }
-  // ritardo andata e ritorno: ogni lato rimanda l'ultimo numero ricevuto dall'altro
-  function rttSample(seq) {
-    const rec = net.sentAt[seq % 128];
-    if (!rec || rec.n !== seq || rec.used) return;
-    rec.used = true;
-    const ms = performance.now() - rec.t;
-    if (ms > 0 && ms < 3000) net.rtt = net.rtt ? net.rtt * 0.85 + ms * 0.15 : ms;
-  }
-  // muove il disco senza mazze (pareti, porte, attrito): previsione dell'ospite
+  // muove il disco senza mazze (pareti, porte, attrito): previsione locale, stessa fisica dell'host.
+  // Attraverso la bocca della porta il disco esce (anticipazione del gol), come in step().
   function advancePuck(p, t) {
     const q = { x: p.x, y: p.y, vx: p.vx, vy: p.vy };
     let left = t;
     while (left > 1e-4) {
-      const h = Math.min(1 / 120, left); left -= h;
-      q.x += q.vx * h; q.y += q.vy * h;
-      const f = Math.pow(0.996, h * 60); q.vx *= f; q.vy *= f;
-      if (q.x < PR) { q.x = PR; q.vx = Math.abs(q.vx) * 0.92; }
-      if (q.x > TW - PR) { q.x = TW - PR; q.vx = -Math.abs(q.vx) * 0.92; }
-      const mouth = q.x > TW / 2 - GOAL / 2 && q.x < TW / 2 + GOAL / 2;
-      if (q.y < PR && !mouth) { q.y = PR; q.vy = Math.abs(q.vy) * 0.92; }
-      if (q.y > TH - PR && !mouth) { q.y = TH - PR; q.vy = -Math.abs(q.vy) * 0.92; }
+      const h = Math.min(STEP, left); left -= h;
+      advanceInPlace(q, h);
     }
     return q;
   }
-  function guestUpdate(dt) {
-    movePaddle(me, dt, true);
-    net.acc += dt;
-    if (net.acc >= 1 / (net.direct ? NET_HZ_DIRECT : NET_HZ)) {
-      net.acc = 0;
-      net.mineSeq++;
-      net.sentAt[net.mineSeq % 128] = { n: net.mineSeq, t: performance.now() };
-      const mine = { x: R(TW - me.x), y: R(TH - me.y), n: net.mineSeq, e: net.last ? net.last.n : 0 };
-      if (!room.sendDirect({ k: 'm', d: mine }) || net.mineSeq % 30 === 0) room.setMine(mine).catch(() => {});
-    }
+  function advanceInPlace(q, dt) {
+    q.x += q.vx * dt; q.y += q.vy * dt;
+    const f = Math.pow(0.996, dt * 60); q.vx *= f; q.vy *= f;
+    if (q.x < PR) { q.x = PR; q.vx = Math.abs(q.vx) * 0.92; }
+    if (q.x > TW - PR) { q.x = TW - PR; q.vx = -Math.abs(q.vx) * 0.92; }
+    const mouth = q.x > TW / 2 - GOAL / 2 && q.x < TW / 2 + GOAL / 2;
+    if (q.y < PR && !mouth) { q.y = PR; q.vy = Math.abs(q.vy) * 0.92; }
+    if (q.y > TH - PR && !mouth) { q.y = TH - PR; q.vy = -Math.abs(q.vy) * 0.92; }
+  }
+  // Ospite: il disco gira in locale a ogni passo con la stessa fisica dell'host. Quando arriva
+  // uno stato lo porto avanti dell'età vera (guestState) e correggo: errore piccolo →
+  // net.correct in ~80 ms, errore grande (colpo dell'altro, gol) → salto. Mai inseguimento
+  // a costante fissa della posizione ricevuta.
+  function guestPhysics(dt) {
     const s = net.last;
-    if (!s) return;
-    const v = net.view;
-    const k = Math.min(1, dt * 18);
+    if (!s || net.waiting || state === 'over') return;
+    const v = net.view, b = v.puck, tgt = net.target;
     const now = performance.now();
-    // il disco "adesso" secondo l'host: la previsione avanza ogni frame con la stessa fisica
-    if (net.target && !s.sv) net.target = advancePuck(net.target, dt);
-    const tgt = net.target || { x: TW - s.p[0], y: TH - s.p[1] };
-    const px = tgt.x, py = tgt.y;
-    // il mio colpo: lo calcolo qui, lo mostro subito e lo mando all'host
-    if (state === 'playing' && !s.sv && now - net.lastHit > 140) {
-      const cur = net.local || { x: v.puck.x, y: v.puck.y, vx: net.target ? net.target.vx : -s.p[2], vy: net.target ? net.target.vy : -s.p[3] };
-      const dx = cur.x - me.x, dy = cur.y - me.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < PR + MR) {
-        const nx = dx / d, ny = dy / d;
-        const rel = (cur.vx - me.vx) * nx + (cur.vy - me.vy) * ny;
-        if (rel < 0) {
-          let vx = cur.vx - 1.9 * rel * nx, vy = cur.vy - 1.9 * rel * ny;
-          const sp = Math.hypot(vx, vy);
-          if (sp > 1500) { vx *= 1500 / sp; vy *= 1500 / sp; }
-          const x = me.x + nx * (PR + MR), y = me.y + ny * (PR + MR);
-          net.local = { x, y, vx, vy, t: 0 };
-          net.target = { x, y, vx, vy };
-          net.lastHit = now;
-          sfx.hit(Math.hypot(vx, vy));
-          spark(x, y, COL.p1, 6);
-          const hit = { x: R(TW - x), y: R(TH - y), vx: R(-vx), vy: R(-vy) };
-          if (!room.sendDirect({ k: 'hit', d: hit }, { reliable: true })) room.send('hit', hit).catch(() => {});
+    if (s.sv || !tgt) {
+      if (tgt) { b.x = tgt.x; b.y = tgt.y; b.vx = tgt.vx; b.vy = tgt.vy; net.puckInit = true; }
+      return;
+    }
+    advanceInPlace(tgt, dt);
+    // disco già uscito in alto (ho segnato): l'host lo rimette in servizio nella sua metà;
+    // lo anticipo in locale invece di farlo volare fuori in attesa dello stato
+    if (b.y < -PR * 2 && tgt.vy < 0 && net.localT === null) { b.x = TW / 2; b.y = TH / 2 - 90; b.vx = 0; b.vy = 0; return; }
+    // disco uscito in basso senza mio colpo: l'host lo tiene fermo in attesa (pending) prima
+    // di segnare; lo congelo dove è uscito, lo stato col servizio lo rimetterà in gioco
+    if (b.y > TH + PR * 2 && net.localT === null) { b.vx = 0; b.vy = 0; return; }
+    if (!net.puckInit) { b.x = tgt.x; b.y = tgt.y; b.vx = tgt.vx; b.vy = tgt.vy; net.puckInit = true; }
+    else {
+      advanceInPlace(b, dt);
+      if (net.localT !== null) {
+        // mio colpo previsto in locale: aspetto che l'host lo confermi (disco che va nella
+        // stessa direzione vicino alla mia previsione) prima di correggere verso il suo stato
+        net.localT += dt;
+        const confirmed = net.localT > 0.08 && (tgt.vx * b.vx + tgt.vy * b.vy) > 0 && Math.hypot(tgt.x - b.x, tgt.y - b.y) < 90;
+        if (confirmed || net.localT > 0.45) net.localT = null;
+      }
+      if (net.localT === null) {
+        const err = Math.hypot(tgt.x - b.x, tgt.y - b.y);
+        if (err > 90) { b.x = tgt.x; b.y = tgt.y; b.vx = tgt.vx; b.vy = tgt.vy; }
+        else {
+          link.correct(b, tgt, dt, 80, 90);
+          const k = 1 - Math.exp(-dt * 1000 / 80);
+          b.vx += (tgt.vx - b.vx) * k; b.vy += (tgt.vy - b.vy) * k;
         }
       }
     }
-    if (net.local) {
-      // previsione locale finché l'host non conferma il colpo
-      const L = net.local;
-      L.t += dt;
-      L.x += L.vx * dt; L.y += L.vy * dt;
-      if (L.x < PR) { L.x = PR; L.vx = Math.abs(L.vx) * 0.92; }
-      if (L.x > TW - PR) { L.x = TW - PR; L.vx = -Math.abs(L.vx) * 0.92; }
-      const confirmed = L.t > 0.08 && Math.sign(-s.p[3]) === Math.sign(L.vy) && Math.hypot(px - L.x, py - L.y) < 90;
-      if (confirmed || L.t > 0.4) net.local = null;
-      v.puck.x = L.x; v.puck.y = L.y;
-    } else if (Math.hypot(px - v.puck.x, py - v.puck.y) > 90) { v.puck.x = px; v.puck.y = py; }
-    else { const kc = Math.min(1, dt * 28); v.puck.x += (px - v.puck.x) * kc; v.puck.y += (py - v.puck.y) * kc; }
-    const age = Math.min(0.15, (now - net.recvAt) / 1000 + (net.rtt || 120) / 2000);
-    const hx = TW - (s.h[0] + (s.h[2] || 0) * age), hy = TH - (s.h[1] + (s.h[3] || 0) * age);
-    const km = Math.min(1, dt * 30);
-    v.op.x += (clamp(hx, MR, TW - MR) - v.op.x) * km;
-    v.op.y += (clamp(hy, MR, TH / 2 - MR) - v.op.y) * km;
+    // il mio colpo: lo calcolo qui nel passo del contatto, cambio subito il disco locale e lo
+    // mando all'host come evento affidabile con n e t (pewplay-net.js)
+    if (state === 'playing' && net.localT === null && now - net.lastHit > 140) {
+      const dx = b.x - me.x, dy = b.y - me.y, d = Math.hypot(dx, dy);
+      if (d > 0 && d < PR + MR) {
+        const nx = dx / d, ny = dy / d;
+        const rel = (b.vx - me.vx) * nx + (b.vy - me.vy) * ny;
+        if (rel < 0) {
+          let vx = b.vx - 1.9 * rel * nx, vy = b.vy - 1.9 * rel * ny;
+          const sp = Math.hypot(vx, vy);
+          if (sp > 1500) { vx *= 1500 / sp; vy *= 1500 / sp; }
+          b.x = me.x + nx * (PR + MR); b.y = me.y + ny * (PR + MR);
+          b.vx = vx; b.vy = vy;
+          net.localT = 0;
+          net.lastHit = now;
+          sfx.hit(Math.hypot(vx, vy));
+          spark(b.x, b.y, COL.p1, 6);
+          link.event('hit', { x: R(TW - b.x), y: R(TH - b.y), vx: R(-vx), vy: R(-vy) });
+        }
+      }
+    }
+  }
+  function requestRematch() {
+    if (!link || !net) return;
+    net.againMe = true;
+    link.event('again', {});
+    checkRematch();
+  }
+  function checkRematch() {
+    if (!net || !net.host || !net.againMe || !net.againPeer) return;
+    net.againMe = false; net.againPeer = false;
+    newMatch();
+    net.pending = null; net.peer = null;
+    state = 'playing';
+    hideOverlay();
   }
   // ── l'avversario non risponde più (app chiusa, telefono in tasca, rete persa) ──
   const WAIT_AFTER = 4000, GIVE_UP_AFTER = 15000;
   function heard() {
-    if (!net) return;
-    net.lastSeen = performance.now();
-    if (net.waiting) {
-      net.waiting = false;
-      if (net.prevState === 'over') { if (net.resumeOver) net.resumeOver(); }
-      else if (net.prevState === 'paused') { state = 'playing'; pause(); }
-      else { state = 'playing'; hideOverlay(); }
-    }
+    if (!net || !net.waiting) return;
+    net.waiting = false;
+    if (net.prevState === 'over') { if (net.resumeOver) net.resumeOver(); }
+    else if (net.prevState === 'paused') { state = 'playing'; pause(); }
+    else { state = 'playing'; hideOverlay(); }
   }
   function watchdog() {
-    const silent = performance.now() - net.lastSeen;
+    if (!link) return;
+    const silent = link.silence();
     if (silent > GIVE_UP_AFTER) { leftAlone('Your rival lost the connection or closed the game.'); return; }
     if (silent > WAIT_AFTER && !net.waiting) {
       net.waiting = true;
@@ -637,16 +680,15 @@
   }
   function leftAlone(msg) {
     if (!net) return;
-    const r = room;
-    net = null; room = null;
-    if (r) r.leave().catch(() => {});
+    leaveOnline();
     state = 'over';
     mode = 'cpu';
     showActions('Match over', msg, 'Main menu', openMenu, null, null);
   }
   function leaveOnline() {
     const r = room;
-    net = null; room = null;
+    if (link) link.destroy();
+    link = null; net = null; room = null;
     if (r) r.leave().catch(() => {});
   }
 
@@ -674,7 +716,7 @@
     if (mode === 'online') {
       showActions(title, text, 'Rematch', () => {
         if (!room) return;
-        room.send('again', null).catch(() => {});
+        requestRematch();
         ovText.textContent = 'Waiting for your rival…';
       }, 'Leave', () => { leaveOnline(); openMenu(); });
     } else {
@@ -727,6 +769,7 @@
   // ── input ─────────────────────────────────────────
   canvas.addEventListener('pointerdown', e => {
     audio();
+    ptr.x = e.clientX; ptr.y = e.clientY;
     if (state !== 'playing') return;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     const t = toTable(e.clientX, e.clientY);
@@ -735,12 +778,18 @@
     who.tx = t.x; who.ty = t.y;
   });
   canvas.addEventListener('pointermove', e => {
+    // ultima posizione del puntatore, anche con gli eventi raggruppati del browser (coalesced):
+    // è quella che la mazza raggiunge nel fotogramma in cui si disegna
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    const lastEv = evs && evs.length ? evs[evs.length - 1] : e;
+    ptr.x = lastEv.clientX; ptr.y = lastEv.clientY;
     if (state !== 'playing') return;
-    const t = toTable(e.clientX, e.clientY);
+    const t = toTable(lastEv.clientX, lastEv.clientY);
     let who = touches.get(e.pointerId);
     if (!who && e.pointerType === 'mouse') who = me;
     if (who) { who.tx = t.x; who.ty = t.y; }
   });
+  window.addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; });
   const up = e => { if (touches) touches.delete(e.pointerId); };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);

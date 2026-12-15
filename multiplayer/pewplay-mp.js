@@ -379,6 +379,27 @@ async function connect(opts) {
       if (!this.direct || !ch || ch.readyState !== 'open') return false;
       try { ch.send(JSON.stringify(msg)); return true; } catch (e) { return false; }
     }
+    /**
+     * Misura del collegamento diretto (getStats): { direct, rtt (ms), candidate: 'host'|'srflx'|'prflx'|'relay',
+     * bytesSent, bytesReceived }. Senza collegamento diretto: { direct: false, rtt: null }.
+     */
+    async netStats() {
+      const pc = this._pc;
+      if (!pc || !this.direct || !pc.getStats) return { direct: false, rtt: null };
+      const rep = await pc.getStats();
+      let pair = null; const byId = {};
+      rep.forEach(x => { byId[x.id] = x; if (x.type === 'transport' && x.selectedCandidatePairId) pair = x.selectedCandidatePairId; });
+      let cp = pair ? byId[pair] : null;
+      if (!cp) rep.forEach(x => { if (x.type === 'candidate-pair' && (x.nominated || x.selected) && x.state === 'succeeded') cp = cp || x; });
+      if (!cp) return { direct: true, rtt: null };
+      const loc = byId[cp.localCandidateId];
+      return {
+        direct: true,
+        rtt: cp.currentRoundTripTime != null ? Math.round(cp.currentRoundTripTime * 1000) : null,
+        candidate: loc ? loc.candidateType : null,
+        bytesSent: cp.bytesSent, bytesReceived: cp.bytesReceived,
+      };
+    }
     async _trimEvents() {
       if (this._trimming) return;
       this._trimming = true;
@@ -428,5 +449,5 @@ async function connect(opts) {
   return { uid, game, createRoom, joinRoom, quickMatch, normalizeCode };
 }
 
-global.PewPlayMP = { connect, normalizeCode, version: '1.2.0' };
+global.PewPlayMP = { connect, normalizeCode, version: '1.3.0' };
 })(typeof window !== 'undefined' ? window : globalThis);
