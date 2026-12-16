@@ -5,6 +5,11 @@
 // invio 60/s diretto / 30/s via Firebase, ping e sonde; la mazza segue il puntatore nello
 // stesso fotogramma, il disco dell'ospite è previsto in locale con la stessa fisica.
 // Plain script (no modules): works by opening index.html directly.
+// Zero-bar HUD (Tank Duel standard, adapted): mode panel top-left, big
+// scoreboard top-centre with player colour bars and the first-to-7 rule,
+// red fullscreen + pause/sound top-right (also in the menu), mini ping
+// bottom-left online only. Panels barely rounded, never pills.
+// The mallet is dragged directly: no touch buttons at all.
 (function () {
   'use strict';
 
@@ -16,15 +21,15 @@
   const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const COL = {
-    bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', dot: 'rgba(60,60,110,.10)',
-    line: '#6a4af0', circle: '#9aa3c7', goal: '#0a0a0f',
-    p1: '#14a39a', p1in: '#9fe6df', p2: '#ef5b3a', p2in: '#ffc3b3', puck: '#2b2422', puckRing: '#6a5a52',
-    text: '#f2f2f7', muted: '#a1a1b3', glow: 'rgba(124,92,252,.08)',
+    bg: '#10222a', bg2: '#0a181f', frame: '#6b4232', frame2: '#59362a', rim: '#8a5a3b', felt: '#f6f1e7', dot: 'rgba(70,90,90,.10)',
+    line: '#0e9488', circle: '#8fb8b2', goal: '#1c1410',
+    p1: '#14a39a', p1in: '#9fe6df', p2: '#ef5b3a', p2in: '#ffc3b3', puck: '#2b2422', puckRing: '#8a7466',
+    text: '#f2f5f3', muted: '#a7b8ba', glow: 'rgba(20,163,154,.10)',
   };
   // colori che cambiano con il tema del sito (chiaro / scuro)
   const THEMES = {
-    dark: { bg: '#0a0a0f', frame: '#1c1c27', rim: '#2a2a38', felt: '#eef0f6', goal: '#0a0a0f', text: '#f2f2f7', muted: '#a1a1b3', glow: 'rgba(124,92,252,.08)' },
-    light: { bg: '#f7f7fa', frame: '#dedde6', rim: '#ebeaf0', felt: '#ffffff', goal: '#c9c8d6', text: '#161622', muted: '#5f5f73', glow: 'rgba(124,92,252,.07)' },
+    dark: { bg: '#10222a', bg2: '#0a181f', frame: '#6b4232', frame2: '#59362a', rim: '#8a5a3b', felt: '#f6f1e7', goal: '#1c1410', text: '#f2f5f3', muted: '#a7b8ba', glow: 'rgba(20,163,154,.10)' },
+    light: { bg: '#e8efe9', bg2: '#d8e4da', frame: '#7a4c36', frame2: '#68402e', rim: '#9c6a48', felt: '#fffdf6', goal: '#2a1c14', text: '#22303a', muted: '#64727c', glow: 'rgba(14,148,136,.10)' },
   };
   function applyTheme() {
     const t = (window.PewPlayTheme && window.PewPlayTheme.get()) || 'dark';
@@ -46,7 +51,10 @@
   const overlay = $('overlay'), ovTitle = $('ov-title'), ovText = $('ov-text');
   const startEl = $('start'), actionsEl = $('actions'), recordEl = $('record');
   const ovPrimary = $('ov-primary'), ovSecondary = $('ov-secondary');
-  const btnPause = $('btn-pause'), btnSound = $('btn-sound');
+  const btnPause = $('btn-pause'), btnSound = $('btn-sound'), btnFs = $('btn-fullscreen');
+  const hudMode = $('hud-mode'), hudModeName = $('hud-mode-name'), hudModeSub = $('hud-mode-sub');
+  const scoreEl = $('scoreboard'), pingEl = $('ping'), pingMs = $('ping-ms');
+  const sbNameL = $('sb-name-l'), sbNameR = $('sb-name-r'), sbScoreL = $('sb-score-l'), sbScoreR = $('sb-score-r');
   const segBtns = Array.from(document.querySelectorAll('.seg-btn'));
   function paintLevel() { segBtns.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.level) === level))); }
 
@@ -178,10 +186,10 @@
   }
 
   // ── view ──────────────────────────────────────────
-  // margini dal bordo dello schermo: il tavolo (cornice compresa) sta ad almeno 16 px dai lati e dal fondo;
-  // la barra in alto (punteggi a sinistra, pausa/audio a destra) a 24 px dai lati e 16 px dall'alto, lontana
-  // dagli angoli arrotondati del telefono. In più la zona sicura (notch, barra dei gesti).
-  const EDGE = 16, HEAD_X = 24, HEAD_Y = 16, BTN_W = 96, BTN_H = 44;
+  // margini dal bordo: il tavolo (cornice compresa) sta sotto l'HUD DOM
+  // (modalità alto-sinistra, punteggio grande alto-centro, pulsanti alto-destra)
+  // e ad almeno 18 px dai lati e dal fondo, più la zona sicura del telefono.
+  const EDGE = 18;
   let SAFE = { t: 0, r: 0, b: 0, l: 0 };
   function readSafe() {
     const d = document.createElement('div');
@@ -191,14 +199,11 @@
     SAFE = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
     d.remove();
   }
-  // righe della barra in alto (le stesse per tutta la partita, così il tavolo non si sposta)
-  function hudLines() {
-    const nm = names();
-    const ping = mode === 'online' ? 'Ping 999 ms · direct' : '';
-    ctx.font = '800 15px system-ui, sans-serif';
-    const a = ctx.measureText(nm[0] + '  0').width, b = ctx.measureText(nm[1] + '  0').width;
-    ctx.font = '700 12px system-ui, sans-serif';
-    return { a, b, ping: ping ? ctx.measureText(ping).width : 0 };
+  // spazio in alto per scoreboard/modo/pulsanti: misurato dal DOM, mai sovrapposto al tavolo
+  function hudTop() {
+    if (state === 'menu' || !me) return SAFE.t + 76;
+    const r = scoreEl.getBoundingClientRect();
+    return Math.max(r.bottom, SAFE.t + 70) + 12;
   }
   let layoutKey = '';
   function resize() {
@@ -209,32 +214,19 @@
     layoutKey = '';
     layout();
   }
-  // sceglie dove mettere il tavolo: sotto la barra in alto, oppure (in orizzontale) a tutta altezza con
-  // punteggi e pulsanti nello spazio libero ai lati. Tiene la disposizione col tavolo più grande.
+  // tavolo a tutta area sotto l'HUD: girato di lato sugli schermi larghi,
+  // in piedi su quelli stretti; la mazza si trascina diretta, niente pulsanti.
   function layout() {
-    const key = W + 'x' + H + '|' + mode + '|' + level;
+    const top = hudTop();
+    const key = W + 'x' + H + '|' + Math.round(top);
     if (key === layoutKey) return;
     layoutKey = key;
     const S = SAFE, rot = W > H * 1.05;
     const pad = 22;                 // cornice del tavolo
     const w = (rot ? TH : TW) + pad * 2, h = (rot ? TW : TH) + pad * 2;
-    const L = hudLines();
-    const fit = (x0, y0, x1, y1) => {
-      const s = Math.min((x1 - x0) / w, (y1 - y0) / h);
-      return { s, rot, x: x0 + (x1 - x0 - w * s) / 2 + pad * s, y: y0 + (y1 - y0 - h * s) / 2 + pad * s, side: false };
-    };
-    const bottom = H - S.b - EDGE, left = S.l + EDGE, right = W - S.r - EDGE;
-    // A: barra in alto riservata (una riga di nomi + eventuale ping sotto)
-    const headH = HEAD_Y + BTN_H + 8;
-    let best = fit(left, S.t + headH, right, bottom);
-    if (rot) {
-      // B: tavolo a tutta altezza, nomi (in colonna) a sinistra, pulsanti a destra, ping sotto i pulsanti
-      const sideL = S.l + HEAD_X + Math.max(L.a, L.b) + 14, sideR = S.r + HEAD_X + Math.max(BTN_W, L.ping) + 14;
-      const side = Math.max(sideL, sideR);
-      const b = fit(side, S.t + EDGE, W - side, bottom);
-      if (b.s > best.s * 1.02) { b.side = true; best = b; }
-    }
-    view = best;
+    const x0 = S.l + EDGE, x1 = W - S.r - EDGE, y0 = top, y1 = H - S.b - EDGE;
+    const sc = Math.min((x1 - x0) / w, (y1 - y0) / h);
+    view = { s: sc, rot, x: x0 + (x1 - x0 - w * sc) / 2 + pad * sc, y: y0 + (y1 - y0 - h * sc) / 2 + pad * sc };
   }
   function toScreen(x, y) {
     return view.rot ? { x: view.x + (TH - y) * view.s, y: view.y + x * view.s } : { x: view.x + x * view.s, y: view.y + y * view.s };
@@ -275,28 +267,44 @@
   }
 
   function draw() {
+    syncHud();
     layout();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
-    // warm floor glow
-    const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, Math.max(W, H) * 0.7);
+    // stanza: parete/fondo a gradiente con alone caldo sul tavolo, spazi pieni
+    let g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, COL.bg); g.addColorStop(1, COL.bg2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    g = ctx.createRadialGradient(W / 2, H * 0.58, 10, W / 2, H * 0.58, Math.max(W, H) * 0.72);
     g.addColorStop(0, COL.glow); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
     const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0;
     tableTransform();
     if (shake) { ctx.translate(sx, sy); }
-    // frame
-    rr(-22, -22, TW + 44, TH + 44, 46); ctx.fillStyle = COL.frame; ctx.fill();
+    // ombra sul pavimento e cornice in noce con venature
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; rr(-16, -8, TW + 44, TH + 44, 46); ctx.fill();
+    g = ctx.createLinearGradient(-22, -22, TW + 22, TH + 22);
+    g.addColorStop(0, COL.rim); g.addColorStop(0.5, COL.frame); g.addColorStop(1, COL.frame2);
+    rr(-22, -22, TW + 44, TH + 44, 46); ctx.fillStyle = g; ctx.fill();
+    ctx.save(); rr(-22, -22, TW + 44, TH + 44, 46); ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 9; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-22, -10 + i * (TH + 30) / 8);
+      ctx.bezierCurveTo(TW * 0.3, -18 + i * (TH + 30) / 8, TW * 0.7, 2 + i * (TH + 30) / 8, TW + 22, -10 + i * (TH + 30) / 8);
+      ctx.stroke();
+    }
+    ctx.restore();
     rr(-12, -12, TW + 24, TH + 24, 36); ctx.fillStyle = COL.rim; ctx.fill();
+    rr(-9, -9, TW + 18, TH + 18, 32); ctx.fillStyle = COL.frame2; ctx.fill();
     // felt
     rr(0, 0, TW, TH, 28); ctx.fillStyle = COL.felt; ctx.fill();
     ctx.save(); rr(0, 0, TW, TH, 28); ctx.clip();
     ctx.fillStyle = COL.dot;
     for (let y = 16; y < TH; y += 24) for (let x = (y / 24) % 2 ? 16 : 28; x < TW; x += 24) ctx.fillRect(x - 1, y - 1, 3, 3);
     // halves tint
-    ctx.fillStyle = 'rgba(20,163,154,.05)'; ctx.fillRect(0, TH / 2, TW, TH / 2);
-    ctx.fillStyle = 'rgba(239,91,58,.05)'; ctx.fillRect(0, 0, TW, TH / 2);
+    ctx.fillStyle = 'rgba(20,163,154,.08)'; ctx.fillRect(0, TH / 2, TW, TH / 2);
+    ctx.fillStyle = 'rgba(239,91,58,.08)'; ctx.fillRect(0, 0, TW, TH / 2);
     ctx.lineWidth = 5;
     ctx.strokeStyle = COL.line; ctx.beginPath(); ctx.moveTo(0, TH / 2); ctx.lineTo(TW, TH / 2); ctx.stroke();
     ctx.strokeStyle = COL.circle; ctx.lineWidth = 4;
@@ -331,56 +339,54 @@
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (state !== 'menu' && me) hud();
+    if (state !== 'menu' && me) halfDigits();
   }
 
   function names() {
-    if (mode === 'cpu') return ['You', LEVELS[level] + ' CPU'];
+    if (mode === 'cpu') return ['You', 'CPU'];
     if (mode === 'online') return ['You', 'Rival'];
     return ['Teal', 'Red'];
   }
-  function hud() {
-    const nm = names();
+  // grandi cifre tenui sulle due metà del tavolo (decoro, il punteggio vero è in alto al centro)
+  function halfDigits() {
     const sc = net && !net.host ? net.view.score : score;
-    // big faint score digits on each half
     const a = toScreen(TW / 2, TH * 0.75), b = toScreen(TW / 2, TH * 0.25);
     const fs = Math.round(view.s * 150);
     ctx.font = '900 ' + fs + 'px system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(20,163,154,.16)'; ctx.fillText(String(sc[0]), a.x, a.y);
-    ctx.fillStyle = 'rgba(239,91,58,.16)'; ctx.fillText(String(sc[1]), b.x, b.y);
-    // barra in alto: lontana dagli angoli arrotondati (24 px dai lati, alla stessa altezza di pausa/audio)
-    const hx = SAFE.l + HEAD_X, cy = SAFE.t + HEAD_Y + BTN_H / 2;
-    const t1 = nm[0] + '  ' + sc[0];
-    ctx.font = '800 15px system-ui, sans-serif';
-    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    let pingX = hx, pingY = cy + 22, pingAlign = 'left';
-    if (view.side) {
-      // in orizzontale col tavolo a tutta altezza: un nome per riga nello spazio a sinistra
-      ctx.fillStyle = COL.p1; ctx.fillText(t1, hx, cy - 9);
-      ctx.fillStyle = COL.p2; ctx.fillText(nm[1] + '  ' + sc[1], hx, cy + 13);
-      pingX = W - SAFE.r - HEAD_X; pingY = SAFE.t + HEAD_Y + BTN_H + 16; pingAlign = 'right';
-    } else {
-      const w1 = ctx.measureText(t1).width, end = W - SAFE.r - HEAD_X - BTN_W - 12;
-      let two = sc[1] + '  ' + nm[1];
-      // riga troppo lunga (telefono stretto): accorciata invece di finire sotto i pulsanti
-      if (hx + w1 + 22 + ctx.measureText(two).width > end) two = sc[1] + '  ' + (mode === 'cpu' ? 'CPU' : nm[1]);
-      ctx.fillStyle = COL.p1; ctx.fillText(t1, hx, cy - (mode === 'online' ? 7 : 0));
-      ctx.fillStyle = COL.p2; ctx.fillText(two, hx + w1 + 22, cy - (mode === 'online' ? 7 : 0));
-      pingY = cy + 13;
-      const room = end - (hx + w1 + 22 + ctx.measureText(two).width);
-      if (mode !== 'online' && room > 120) {
-        ctx.textAlign = 'left'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
-        ctx.fillText('FIRST TO ' + WIN, hx + w1 + 22 + ctx.measureText(two).width + 22, cy);
-      }
-    }
-    ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = pingAlign;
-    if (mode === 'online' && net && net.rtt) {
-      // ritardo di rete: verde fino a 100 ms, giallo fino a 200, rosso oltre
+    ctx.fillStyle = 'rgba(20,163,154,.13)'; ctx.fillText(String(sc[0]), a.x, a.y);
+    ctx.fillStyle = 'rgba(239,91,58,.13)'; ctx.fillText(String(sc[1]), b.x, b.y);
+  }
+  // HUD nel DOM: modalità alto-sinistra, punteggio grande alto-centro,
+  // ping mini basso-sinistra solo online. Niente pillole, niente chip.
+  let hudCache = '';
+  function syncHud() {
+    const inGame = state !== 'menu' && !!me;
+    hudMode.classList.toggle('hidden', !inGame);
+    scoreEl.classList.toggle('hidden', !inGame);
+    btnPause.classList.toggle('hidden', !inGame);
+    const ping = inGame && mode === 'online' && net && net.rtt;
+    pingEl.classList.toggle('hidden', !ping);
+    if (ping) {
       const ms = Math.round(net.rtt);
-      ctx.fillStyle = ms <= 100 ? '#22a06b' : ms <= 200 ? '#d39b00' : '#e5484d';
-      ctx.fillText('Ping ' + ms + ' ms' + (net.direct ? ' · direct' : ''), pingX, pingY);
+      pingMs.textContent = ms + ' ms';
+      pingEl.className = ms <= 100 ? '' : ms <= 200 ? 'warn' : 'bad';
     }
+    if (!inGame) { hudCache = ''; return; }
+    const nm = names();
+    const sc = net && !net.host ? net.view.score : score;
+    const modeName = mode === 'cpu' ? 'vs Computer' : mode === 'duo' ? '2 Players' : 'Online';
+    const modeSub = mode === 'cpu' ? LEVELS[level] + ' · first to ' + WIN + ' goals'
+      : mode === 'duo' ? 'Teal vs Red · first to ' + WIN + ' goals' : 'First to ' + WIN + ' goals';
+    const key = [modeName, modeSub, nm[0], nm[1], sc[0], sc[1]].join('|');
+    if (key === hudCache) return;
+    hudCache = key;
+    hudModeName.textContent = modeName;
+    hudModeSub.textContent = modeSub;
+    sbNameL.textContent = nm[0];
+    sbNameR.textContent = nm[1];
+    sbScoreL.textContent = sc[0];
+    sbScoreR.textContent = sc[1];
   }
 
   function spark(x, y, c, n) {
@@ -799,6 +805,7 @@
     if (document.querySelector('.ppl')) return; // online lobby is open
     const onButton = e.target && e.target.tagName === 'BUTTON';
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
+      if (e.code === 'Escape' && fsElement()) return; // Esc esce dal fullscreen, niente pausa
       e.preventDefault();
       if (state === 'playing') pause(); else if (state === 'paused') resume();
       return;
@@ -824,9 +831,33 @@
   });
   press(ovPrimary, () => ovActions.primary && ovActions.primary());
   press(ovSecondary, () => ovActions.secondary && ovActions.secondary());
+  // ── fullscreen: pulsante rosso dentro il gioco, anche in menu ──
+  // Safari iPhone non ha il fullscreen degli elementi: pulsante nascosto.
+  // Se la richiesta viene rifiutata (iframe senza allowfullscreen) si nasconde.
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    const el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  press(btnFs, () => {
+    try {
+      let pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        const el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(() => btnFs.classList.add('hidden'));
+    } catch (err) { btnFs.classList.add('hidden'); }
+  });
   press(btnPause, () => { if (state === 'playing') pause(); else if (state === 'paused') resume(); });
   press(btnSound, () => setSound(!soundOn));
-  for (const b of [btnPause, btnSound]) b.addEventListener('pointerdown', e => e.stopPropagation());
+  for (const b of [btnPause, btnSound, btnFs]) b.addEventListener('pointerdown', e => e.stopPropagation());
 
   // online: chi resta via troppo a lungo esce dalla partita, così l'altro non resta bloccato
   let awayTimer = 0;
