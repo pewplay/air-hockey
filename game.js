@@ -368,10 +368,10 @@
       ctx.fillStyle = COL.p1; ctx.fillText(t1, hx, cy - (mode === 'online' ? 7 : 0));
       ctx.fillStyle = COL.p2; ctx.fillText(two, hx + w1 + 22, cy - (mode === 'online' ? 7 : 0));
       pingY = cy + 13;
-      const room = end - (hx + w1 + 22 + ctx.measureText(two).width);
+      const twoW = ctx.measureText(two).width; const room = end - (hx + w1 + 22 + twoW);
       if (mode !== 'online' && room > 120) {
         ctx.textAlign = 'left'; ctx.fillStyle = COL.muted; ctx.font = '700 12px system-ui, sans-serif';
-        ctx.fillText('FIRST TO ' + WIN, hx + w1 + 22 + ctx.measureText(two).width + 22, cy);
+        ctx.fillText('FIRST TO ' + WIN, hx + w1 + 22 + twoW + 22, cy);
       }
     }
     ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = pingAlign;
