@@ -1,13 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Air Hockey",
-  "description": "Slide your mallet and smash the puck past your rival on a classic walnut table. Play the computer, a friend on one screen, or online.",
-  "about": "Air Hockey brings the arcade table to your browser: a cream air-cushion surface, a polished walnut frame and a heavy puck that glides, banks off the rails and slams into the goal. Each player guards one end and moves a mallet inside their own half. Hit the puck hard, angle it off the side walls and slide it past the other mallet. The first to seven goals wins.\n\nAgainst the computer you choose Easy, Normal or Hard: stronger opponents move faster, read the puck better and close down their goal. In 2 players mode two people share one phone, tablet or keyboard, each controlling the mallet in their half, with full multi-touch.\n\nPlay online to face a friend with a six-letter match code, or pick Quick match to meet another player. The table turns so your mallet is always at your end, and there is no chat — just hockey. On wide screens the table lies sideways; on phones it stands upright.",
-  "howToPlay": "Move your mallet with the mouse, your finger or the keys and hit the puck into the goal at the far end. You can only move in your own half. Bank shots off the side rails to get around the other mallet. After a goal the puck is served on the side of the player who conceded. First to 7 goals wins.",
+  "description": "Drag your mallet and smash the puck past your rival on a cream table with a walnut frame. Play the computer, a friend on one screen, or online. First to 7 goals.",
+  "about": "Air Hockey brings the arcade table to your browser: a cream air-cushion surface in a polished walnut frame, teal at your end and red at the far end, and a heavy puck that glides, banks off the rails and slams into the goal. Each player guards one end and moves a mallet inside their own half. Hit the puck hard, angle it off the side walls and slide it past the other mallet. The first to seven goals wins, and the score sits big at the top centre with the first-to-7 rule written into the scoreboard.\n\nThere are no buttons to steer with: on a touch screen you drag your mallet directly with your finger, exactly where you want it, and on a computer the mouse does the same. Against the computer you choose Easy, Normal or Hard: stronger opponents move faster, read the puck better and close down their goal. In 2 players mode two people share one phone, tablet or keyboard, each dragging the mallet in their half, with full multi-touch.\n\nPlay online to face a friend with a six-letter match code, or pick Quick match to meet another player. The table turns so your mallet is always at your end, a small ping readout sits at the bottom left, and there is no chat — just hockey. On wide screens the table lies sideways; on phones it stands upright. The red button at the top right switches fullscreen on and off from inside the game, in the menu too, so you can always get back out.",
+  "howToPlay": "Drag your mallet with your finger or the mouse (or move it with the keys) and hit the puck into the goal at the far end. You can only move in your own half. Bank shots off the side rails to get around the other mallet. After a goal the puck is served on the side of the player who conceded. First to 7 goals wins; the score is always shown big at the top centre.",
   "controls": [
     {
-      "input": "Mouse / touch",
-      "action": "Move your mallet"
+      "input": "Drag (touch / mouse)",
+      "action": "Move your mallet directly, no buttons"
     },
     {
       "input": "Arrow keys",
@@ -22,15 +22,21 @@
       "action": "2 players on one touch screen, one finger per half"
     },
     {
+      "input": "Red button, top right",
+      "action": "Fullscreen on/off, also from the menu"
+    },
+    {
       "input": "Esc / P",
-      "action": "Pause"
+      "action": "Pause (in fullscreen, Esc leaves fullscreen)"
     }
   ],
   "tips": [
     "Aim for the side rails: a bank shot comes in at an angle that is much harder to block.",
     "Stay between the puck and your goal when you are not attacking.",
     "Hit the puck while your mallet is moving: the faster the mallet, the faster the shot.",
-    "Do not chase the puck deep into the corners — you leave your goal wide open."
+    "Do not chase the puck deep into the corners — you leave your goal wide open.",
+    "Online, the small ping at the bottom left shows how fast your connection is.",
+    "On a phone, tap the red button top right for fullscreen; tap it again to come back out."
   ],
   "faq": [
     {
@@ -39,15 +45,19 @@
     },
     {
       "question": "Can I play Air Hockey online?",
-      "answer": "Yes. Choose Play online, then create a match and share the code with a friend, join with a friend's code, or pick Quick match to play someone else who is waiting. There is no chat."
+      "answer": "Yes. Choose Play online, then create a match and share the code with a friend, join with a friend's code, or pick Quick match to play someone else who is waiting. There is no chat, and a small ping readout at the bottom left shows your connection speed."
     },
     {
       "question": "Can two people play on the same device?",
-      "answer": "Yes. In 2 players mode each player controls the mallet in their own half: two fingers on a touch screen, or arrow keys and W A S D on a keyboard."
+      "answer": "Yes. In 2 players mode each player drags the mallet in their own half: two fingers on a touch screen, or arrow keys and W A S D on a keyboard."
     },
     {
       "question": "Does it work on phones?",
-      "answer": "Yes. On a phone held upright the table stands vertically, and on wide screens it turns sideways so it always fills the space."
+      "answer": "Yes. On a phone held upright the table stands vertically, and on wide screens it turns sideways so it always fills the space. You drag the mallet directly with your finger: there are no steering buttons."
+    },
+    {
+      "question": "How do I use fullscreen?",
+      "answer": "Tap the red button at the top right: it works in the menu and during the match, and tapping it again (or pressing Esc) leaves fullscreen. On iPhone, where Safari does not offer element fullscreen, the button is hidden."
     }
   ],
   "category": "Sports",
