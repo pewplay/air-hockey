@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Air Hockey",
-  "description": "Drag your mallet and smash the puck past your rival on a cream table with a walnut frame. Play the computer, a friend on one screen, or online. First to 7 goals.",
-  "about": "Air Hockey brings the arcade table to your browser: a cream air-cushion surface in a polished walnut frame, teal at your end and red at the far end, and a heavy puck that glides, banks off the rails and slams into the goal. Each player guards one end and moves a mallet inside their own half. Hit the puck hard, angle it off the side walls and slide it past the other mallet. The first to seven goals wins, and the score sits big at the top centre with the first-to-7 rule written into the scoreboard.\n\nThere are no buttons to steer with: on a touch screen you drag your mallet directly with your finger, exactly where you want it, and on a computer the mouse does the same. Against the computer you choose Easy, Normal or Hard: stronger opponents move faster, read the puck better and close down their goal. In 2 players mode two people share one phone, tablet or keyboard, each dragging the mallet in their half, with full multi-touch.\n\nPlay online to face a friend with a six-letter match code, or pick Quick match to meet another player. The table turns so your mallet is always at your end, a small ping readout sits at the bottom left, and there is no chat — just hockey. On wide screens the table lies sideways; on phones it stands upright. The red button at the top right switches fullscreen on and off from inside the game, in the menu too, so you can always get back out.",
-  "howToPlay": "Drag your mallet with your finger or the mouse (or move it with the keys) and hit the puck into the goal at the far end. You can only move in your own half. Bank shots off the side rails to get around the other mallet. After a goal the puck is served on the side of the player who conceded. First to 7 goals wins; the score is always shown big at the top centre.",
+  "seoTitle": "Air Hockey: Free 2 Player Online Game",
+  "description": "Air Hockey is free to play online: drag your mallet, bank the puck past your rival and score 7 goals vs the computer or a friend.",
+  "about": "Air Hockey brings the arcade table to your browser: a cream air-cushion surface in a polished walnut frame, teal at your end and red at the far end, and a heavy puck that glides, banks off the rails and slams into the goal. Each player guards one end and moves a mallet inside their own half. Hit the puck hard, angle it off the side walls and slide it past the other mallet. The first to seven goals wins, and the score sits big at the top centre with the first-to-7 rule written into the scoreboard.\n\nThere are no buttons to steer with: on a touch screen you drag your mallet directly with your finger, exactly where you want it, and on a computer the mouse does the same. Against the computer you choose Easy, Normal or Hard: stronger opponents move faster, read the puck better and close down their goal. In 2 players mode two people share one phone, tablet or keyboard, each dragging the mallet in their half, with full multi-touch.\n\nPlay online to face a friend with a six-letter match code, or pick Quick match to meet another player. The table turns so your mallet is always at your end, and there is no chat — just hockey. On wide screens the table lies sideways; on phones it stands upright.",
+  "howToPlay": "The goal of Air Hockey is to shoot the puck into your opponent's goal and be the first to score 7. Drag your mallet with your finger or the mouse, or move it with the arrow keys. You can only move inside your own half. Bank shots off the side rails help you get the puck around the other mallet. After a goal, the puck is served on the side of the player who conceded.\n\nThe first player with seven goals wins the match. Against the computer, choose Easy, Normal or Hard; stronger opponents move faster, read the puck better and guard their goal more closely. In 2 players mode, two people share one device, with W A S D moving the second mallet. You can also play online with a six-letter code or a quick match.",
   "controls": [
     {
       "input": "Drag (touch / mouse)",
@@ -34,18 +35,20 @@
     "Aim for the side rails: a bank shot comes in at an angle that is much harder to block.",
     "Stay between the puck and your goal when you are not attacking.",
     "Hit the puck while your mallet is moving: the faster the mallet, the faster the shot.",
-    "Do not chase the puck deep into the corners — you leave your goal wide open.",
-    "Online, the small ping at the bottom left shows how fast your connection is.",
-    "On a phone, tap the red button top right for fullscreen; tap it again to come back out."
+    "Do not chase the puck deep into the corners — you leave your goal wide open."
   ],
   "faq": [
+    {
+      "question": "How do you win at Air Hockey?",
+      "answer": "Score seven goals before your opponent does. Move your mallet inside your own half, strike the puck toward the far goal and use the side rails to get past the other mallet."
+    },
     {
       "question": "Is Air Hockey free to play?",
       "answer": "Yes. Air Hockey is completely free and runs in your browser, with no download or sign-up."
     },
     {
       "question": "Can I play Air Hockey online?",
-      "answer": "Yes. Choose Play online, then create a match and share the code with a friend, join with a friend's code, or pick Quick match to play someone else who is waiting. There is no chat, and a small ping readout at the bottom left shows your connection speed."
+      "answer": "Yes. Choose Play online, then create a match and share the code with a friend, join with a friend's code, or pick Quick match to play someone else who is waiting. There is no chat."
     },
     {
       "question": "Can two people play on the same device?",
